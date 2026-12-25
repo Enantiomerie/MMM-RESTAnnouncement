@@ -1,0 +1,233 @@
+/*
+ * MMM-Announcements — Scoped Overview & Layer-3 Fullscreen Overlay Styles
+ * Alle Klassen sind strikt mit .mmm-ann-* gekapselt.
+ */
+
+/* --- 1. Kompakte 1-Zeilen-CSS-Grid-Übersicht (normale MagicMirror²-Region) --- */
+.MMM-Announcements .mmm-ann-overview {
+  width: 100%;
+  max-width: 420px;
+  text-align: left;
+}
+
+.MMM-Announcements .mmm-ann-grid-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.MMM-Announcements .mmm-ann-grid-row {
+  display: grid;
+  grid-template-columns: 18px 46px minmax(0, 1fr) auto 18px;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  font-size: 0.78em;
+  line-height: 1.25;
+  color: #f1f5f9;
+}
+
+.MMM-Announcements .mmm-ann-dimmed {
+  opacity: 0.45;
+}
+
+.MMM-Announcements .mmm-ann-col-type,
+.MMM-Announcements .mmm-ann-col-status {
+  text-align: center;
+  color: #94a3b8;
+}
+
+.MMM-Announcements .mmm-ann-status-playing .mmm-ann-col-status {
+  color: #38bdf8;
+}
+
+.MMM-Announcements .mmm-ann-status-skipped .mmm-ann-col-status {
+  color: #fbbf24;
+}
+
+.MMM-Announcements .mmm-ann-monochrome .mmm-ann-col-status {
+  color: #e2e8f0;
+}
+
+.MMM-Announcements .mmm-ann-col-time {
+  font-variant-numeric: tabular-nums;
+  color: #cbd5e1;
+}
+
+.MMM-Announcements .mmm-ann-col-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.MMM-Announcements .mmm-ann-col-media {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #94a3b8;
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+
+.MMM-Announcements .mmm-ann-repeat-tag {
+  font-size: 0.85em;
+  color: #e2e8f0;
+}
+
+/* --- 2. Ebene 3: Vollbild-Overlay (kein Background-Layer) --- */
+.mmm-ann-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(24px, 4vw, 56px);
+  background: rgba(0, 0, 0, 0.88);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1), visibility 280ms;
+}
+
+.mmm-ann-overlay.mmm-ann-overlay-blur {
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.mmm-ann-overlay.mmm-ann-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.mmm-ann-stage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(16px, 2.5vh, 32px);
+  text-align: center;
+}
+
+.mmm-ann-text-block {
+  max-width: min(92vw, 960px);
+}
+
+.mmm-ann-overlay-title {
+  font-size: clamp(2rem, 5vw, 4.25rem);
+  font-weight: 600;
+  line-height: 1.12;
+  color: #ffffff;
+  text-wrap: balance;
+}
+
+.mmm-ann-overlay-text {
+  margin-top: 0.55em;
+  font-size: clamp(1.35rem, 3.2vw, 2.5rem);
+  line-height: 1.38;
+  color: #e2e8f0;
+  text-wrap: balance;
+}
+
+.mmm-ann-text-compact .mmm-ann-overlay-title {
+  font-size: clamp(1.5rem, 3.2vw, 2.75rem);
+}
+
+.mmm-ann-text-compact .mmm-ann-overlay-text {
+  margin-top: 0.35em;
+  font-size: clamp(1.1rem, 2.2vw, 1.75rem);
+}
+
+.mmm-ann-image,
+.mmm-ann-video {
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.mmm-ann-layout-video-only .mmm-ann-video {
+  max-height: 88vh;
+}
+
+.mmm-ann-audio-hero {
+  width: 96px;
+  height: 96px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.25rem;
+  color: #ffffff;
+}
+
+.mmm-ann-audio-label {
+  font-size: clamp(1.25rem, 2.5vw, 2rem);
+  color: #cbd5e1;
+}
+
+/* --- 3. Platzsparender SVG-Fortschritts-Kreisring + Zeit / 1/3 Zähler --- */
+.mmm-ann-progress-hud {
+  position: fixed;
+  right: clamp(20px, 3vw, 40px);
+  bottom: clamp(20px, 3vw, 40px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px 8px 8px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.mmm-ann-ring-wrap {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 auto;
+}
+
+.mmm-ann-ring-svg {
+  width: 52px;
+  height: 52px;
+  transform: rotate(-90deg);
+}
+
+.mmm-ann-ring-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.16);
+  stroke-width: 4;
+}
+
+.mmm-ann-ring-fill {
+  fill: none;
+  stroke: #38bdf8;
+  stroke-width: 4;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 120ms linear;
+}
+
+.mmm-ann-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+}
+
+.mmm-ann-ring-time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  color: #e2e8f0;
+}

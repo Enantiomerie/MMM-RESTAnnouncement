@@ -1,0 +1,348 @@
+openapi: 3.1.0
+info:
+  title: MMM-Announcements API
+  version: 1.0.0
+  description: |
+    Self-hosted MagicMirror² announcement playback API designed for n8n and home automation clients.
+    Supports single scheduled announcements (`scheduledAt`), optional cron series (`cron`),
+    instant playback (`POST /announcements/{id}/play`), content-addressed media uploads
+    (`png`, `jpg`, `gif`, `webp`, `mp3 <= 10s`, `mp4 <= 10s`), and seamless `repeatCount` looping.
+
+    Forbidden media combinations:
+    - Audio (`mp3`) + Video (`mp4`)
+    - Image (`png`/`jpg`/`gif`/`webp`) + Video (`mp4`)
+servers:
+  - url: /api/v1
+    description: MMM-Announcements v1 API
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      summary: Health & storage check
+      security: []
+      responses:
+        "200":
+          description: Service status and storage usage
+  /openapi.yaml:
+    get:
+      summary: Machine-readable OpenAPI 3.1 specification
+      security: []
+      responses:
+        "200":
+          description: OpenAPI YAML document
+  /docs:
+    get:
+      summary: Offline Swagger UI documentation (served locally via swagger-ui-dist)
+      security: []
+      responses:
+        "200":
+          description: Swagger UI HTML page
+  /announcements:
+    get:
+      summary: List all announcements
+      responses:
+        "200":
+          description: List of stored announcements
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      summary: Create an announcement
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAnnouncementRequest"
+      responses:
+        "201":
+          description: Announcement created
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /announcements/{id}:
+    parameters:
+      - $ref: "#/components/parameters/AnnouncementId"
+    get:
+      summary: Get announcement by UUID
+      responses:
+        "200":
+          description: Announcement details
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/Problem"
+    patch:
+      summary: Update announcement fields or toggle enabled state
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PatchAnnouncementRequest"
+      responses:
+        "200":
+          description: Announcement updated
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/Problem"
+    delete:
+      summary: Delete announcement
+      responses:
+        "200":
+          description: Announcement deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/Problem"
+  /announcements/{id}/media:
+    parameters:
+      - $ref: "#/components/parameters/AnnouncementId"
+    get:
+      summary: List media attached to an announcement
+      responses:
+        "200":
+          description: Media metadata list
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/Problem"
+    post:
+      summary: Upload and attach media (raw binary or multipart/form-data)
+      description: |
+        Media type is detected strictly from magic bytes (`png`, `jpg`, `gif`, `webp`, `mp3`, `mp4`).
+        Both `mp3` and `mp4` must be `<= 10` seconds (413 otherwise).
+        `mp3+mp4` and `image+mp4` combinations are rejected with 400.
+        Hard storage cap returns 507 without evicting existing files.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Media stored and attached
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        "507":
+          $ref: "#/components/responses/Problem"
+  /announcements/{id}/media/{sha256}:
+    parameters:
+      - $ref: "#/components/parameters/AnnouncementId"
+      - name: sha256
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+    get:
+      summary: Stream raw media blob attached to the announcement
+      security: []
+      responses:
+        "200":
+          description: Binary media stream
+        "206":
+          description: Partial binary media stream (HTTP Range)
+        "404":
+          $ref: "#/components/responses/Problem"
+    delete:
+      summary: Detach media blob from announcement
+      responses:
+        "200":
+          description: Media detached
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/Problem"
+  /announcements/{id}/play:
+    parameters:
+      - $ref: "#/components/parameters/AnnouncementId"
+    post:
+      summary: Immediately play announcement (preempts any active playback)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Playback started
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/Problem"
+  /schedule:
+    get:
+      summary: Preview upcoming occurrences and recent played/skipped history
+      parameters:
+        - name: hours
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 168
+            default: 24
+      responses:
+        "200":
+          description: Schedule snapshot in configured MagicMirror² timezone
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /config:
+    get:
+      summary: Read safe non-secret runtime configuration and storage limits
+      responses:
+        "200":
+          description: Runtime configuration
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /export:
+    get:
+      summary: Export full announcements and schedule history JSON snapshot
+      responses:
+        "200":
+          description: Full JSON snapshot
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    AnnouncementId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Optional client-generated key to deduplicate retried POST requests.
+      schema:
+        type: string
+        maxLength: 128
+  responses:
+    Unauthorized:
+      description: Missing or invalid Bearer token (fail-closed)
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Problem:
+      description: RFC 9457 Problem Details error response
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+  schemas:
+    ProblemDetails:
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+    CreateAnnouncementRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 120
+        text:
+          type: string
+          maxLength: 1000
+        scheduledAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Single scheduled occurrence (ISO-8601). Mutually exclusive with cron.
+        cron:
+          type: string
+          nullable: true
+          description: Optional 5-field cron expression evaluated in configured MagicMirror² timezone.
+        durationSec:
+          type: integer
+          minimum: 1
+          maximum: 3600
+          default: 15
+          description: Minimum display duration in seconds (Variant A).
+        repeatCount:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 1
+          description: Number of consecutive MP3/MP4 playback repetitions without DOM rebuild.
+        repeatGapTime:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          default: 500
+          description: Pause between repetitions in milliseconds (ms).
+        enabled:
+          type: boolean
+          default: true
+    PatchAnnouncementRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          nullable: true
+        text:
+          type: string
+          nullable: true
+        scheduledAt:
+          type: string
+          format: date-time
+          nullable: true
+        cron:
+          type: string
+          nullable: true
+        durationSec:
+          type: integer
+          minimum: 1
+          maximum: 3600
+        repeatCount:
+          type: integer
+          minimum: 1
+          maximum: 10
+        repeatGapTime:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          description: Pause between repetitions in milliseconds (ms).
+        enabled:
+          type: boolean

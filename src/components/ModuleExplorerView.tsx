@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Copy, Download, FileCode, FolderOpen } from "lucide-react";
-import type { MirrorConfig, ModuleFileEntry } from "../types/announcements";
+import type { MirrorDisplayConfig, ModuleFileEntry } from "../types/announcements";
 
 interface ModuleExplorerViewProps {
-  config: MirrorConfig;
-  authRequired: boolean;
+  config: MirrorDisplayConfig;
 }
 
-export function ModuleExplorerView({ config, authRequired }: ModuleExplorerViewProps) {
+export function ModuleExplorerView({ config }: ModuleExplorerViewProps) {
   const [files, setFiles] = useState<ModuleFileEntry[]>([]);
-  const [selectedPath, setSelectedPath] = useState<string>("MMM-RESTAnnouncements.js");
+  const [selectedPath, setSelectedPath] = useState("MMM-Announcements.js");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -45,119 +44,92 @@ export function ModuleExplorerView({ config, authRequired }: ModuleExplorerViewP
 
   const activeFile = files.find((f) => f.path === selectedPath) || files[0] || null;
 
-  const generatedConfigSnippet = useMemo(() => {
+  const generatedConfig = useMemo(() => {
     return `{
-  module: "MMM-RESTAnnouncements",
-  position: "${config.position}",
+  module: "MMM-Announcements",
+  position: "top_left",
   config: {
-    routePrefix: "${config.routePrefix}",
-    apiKey: "${authRequired ? "YOUR_SECRET_API_KEY" : ""}",
-    persistenceEnabled: ${config.persistenceEnabled},
-    persistenceFile: "${config.persistenceFile}",
-    maxVisible: ${config.maxVisible},
-    rotateInterval: ${config.rotateInterval},
-    hideAcknowledged: ${config.hideAcknowledged},
-    showIcons: ${config.showIcons},
-    showSource: ${config.showSource},
-    showCountdown: ${config.showCountdown},
-    showHeader: ${config.showHeader},
-    hideWhenEmpty: ${config.hideWhenEmpty},
-    templatePath: "MMM-RESTAnnouncements.njk"
+    apiPort: 8791,
+    apiHost: "0.0.0.0",
+    timeZone: "${config.timeZone}",
+    storageCapBytes: 500 * 1024 * 1024,
+    showOverview: ${config.showOverview},
+    overviewLimit: ${config.overviewLimit},
+    overviewHorizonHours: 24,
+    showCompleted: ${config.showCompleted},
+    showSkipped: ${config.showSkipped},
+    showDisabled: ${config.showDisabled},
+    overlayBlur: ${config.overlayBlur},
+    monochromeOverview: ${config.monochromeOverview}
   }
 },`;
-  }, [config, authRequired]);
+  }, [config]);
 
-  const copyText = async (key: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey(null), 1800);
-    } catch {
-      // Ignore clipboard restriction
-    }
+  const copyText = (key: string, text: string) => {
+    navigator.clipboard?.writeText(text).catch(() => undefined);
+    setCopiedKey(key);
+    window.setTimeout(() => setCopiedKey(null), 1800);
   };
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Live config.js Generator & Rumpfdaten Integration Hint */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <div className="lg:col-span-7 rounded-xl border border-slate-800 bg-slate-900/70 p-5 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-white">
-                MagicMirror² config/config.js (synchron mit Simulator)
+                MagicMirror² config.js Snippet (synchron mit Simulator)
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Übernimmt direkt Region, maxVisible, rotateInterval und Anzeigeoptionen.
+                Token gehört nicht hierher, sondern als <span className="font-mono">ANNOUNCEMENT_API_TOKEN</span> in <span className="font-mono">/home/pi/magicmirror.env</span>.
               </p>
             </div>
             <button
               type="button"
-              onClick={() => copyText("config", generatedConfigSnippet)}
+              onClick={() => copyText("config", generatedConfig)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-300 border border-slate-700 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
             >
-              {copiedKey === "config" ? (
-                <Check className="w-3.5 h-3.5" />
-              ) : (
-                <Copy className="w-3.5 h-3.5" />
-              )}
-              {copiedKey === "config" ? "Kopiert" : "Snippet kopieren"}
+              {copiedKey === "config" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              {copiedKey === "config" ? "Kopiert" : "Kopieren"}
             </button>
           </div>
           <pre className="flex-1 overflow-auto rounded-lg bg-[#0B1120] border border-slate-800 p-3.5 text-xs font-mono text-slate-200 leading-relaxed">
-            {generatedConfigSnippet}
+            {generatedConfig}
           </pre>
         </div>
 
         <div className="lg:col-span-5 rounded-xl border border-slate-800 bg-slate-900/70 p-5 flex flex-col justify-between gap-4">
-          <div className="flex flex-col gap-3">
-            <h3 className="text-sm font-semibold text-white">
-              Einbindung Ihrer bestehenden Rumpfdaten
-            </h3>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Das Modul trennt Logik und Darstellung strikt über{" "}
-              <span className="font-mono text-sky-300">getTemplate()</span> und{" "}
-              <span className="font-mono text-sky-300">getTemplateData()</span>. Ihr bestehendes
-              Layout lässt sich ohne Änderungen am Node-Helper einklinken:
+          <div className="space-y-2.5 text-xs text-slate-300 leading-relaxed">
+            <h3 className="text-sm font-semibold text-white">Raspberry Pi &amp; GitOps Deployment</h3>
+            <p>
+              Das Paket in <span className="font-mono text-sky-300">MMM-Announcements/</span> ist direkt bereit für <span className="font-mono">~/MagicMirror/modules/MMM-Announcements</span>:
             </p>
-            <ol className="text-xs text-slate-300 space-y-2 list-decimal list-inside leading-relaxed">
+            <ol className="list-decimal list-inside space-y-1.5">
               <li>
-                Eigenes Template unter{" "}
-                <span className="font-mono text-slate-100">config.templatePath</span> eintragen
-                oder <span className="font-mono text-slate-100">MMM-RESTAnnouncements.njk</span>{" "}
-                anpassen.
+                <span className="font-mono text-slate-100">npm ci --omit=dev</span> installiert nur <span className="font-mono">swagger-ui-dist</span> (kein Dev-Ballast auf dem Pi).
               </li>
               <li>
-                Eigene Nutzdaten per REST im Feld{" "}
-                <span className="font-mono text-slate-100">metadata</span> mitsenden und im
-                Template über <span className="font-mono text-slate-100">item.metadata.*</span>{" "}
-                rendern.
+                <span className="font-mono text-slate-100">data/</span> liegt in <span className="font-mono">.gitignore</span> und gehört exklusiv dem laufenden Modul.
               </li>
               <li>
-                Farben & Abstände über CSS Custom Properties (
-                <span className="font-mono text-slate-100">--mmm-ra-*</span>) in{" "}
-                <span className="font-mono text-slate-100">custom.css</span> überschreiben.
+                <span className="font-mono text-slate-100">npm test</span> führt die eingebaute <span className="font-mono">node --test</span>-Suite lokal oder in Gitea CI aus.
               </li>
             </ol>
           </div>
-
-          <div className="pt-3 border-t border-slate-800 flex items-center justify-between gap-3">
-            <span className="text-xs text-slate-400 tabular-nums">
-              {files.length} Modul-Dateien bereit für ~/MagicMirror/modules/
-            </span>
+          <div className="pt-3 border-t border-slate-800 flex items-center justify-between">
+            <span className="text-xs text-slate-400 tabular-nums">{files.length} Modul-Dateien</span>
             <a
               href="/api/workbench/download"
-              download="MMM-RESTAnnouncements.zip"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 transition-colors whitespace-nowrap shrink-0"
+              download="MMM-Announcements.zip"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 transition-colors whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
-              ZIP laden
+              MMM-Announcements.zip
             </a>
           </div>
         </div>
       </div>
 
-      {/* File Browser & Code Viewer */}
       {error ? (
         <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-xs text-red-200">
           {error}
@@ -167,32 +139,31 @@ export function ModuleExplorerView({ config, authRequired }: ModuleExplorerViewP
           <div className="lg:col-span-4 rounded-xl border border-slate-800 bg-slate-900/50 divide-y divide-slate-800/80 overflow-hidden">
             <div className="px-4 py-3 text-xs font-semibold text-slate-200 bg-slate-900/90 flex items-center gap-2">
               <FolderOpen className="w-4 h-4 text-sky-400" />
-              <span>MMM-RESTAnnouncements/</span>
+              <span>MMM-Announcements/</span>
             </div>
             {loading ? (
-              <div className="p-4 text-xs text-slate-400">Lade Projektstruktur …</div>
+              <div className="p-4 text-xs text-slate-400">Lade Projektdateien …</div>
             ) : (
-              files.map((file) => {
-                const isSelected = file.path === activeFile?.path;
-                return (
-                  <button
-                    key={file.path}
-                    type="button"
-                    onClick={() => setSelectedPath(file.path)}
-                    className={`w-full text-left px-4 py-2.5 transition-colors flex items-center justify-between gap-2 ${
-                      isSelected ? "bg-slate-800/80 text-white" : "text-slate-300 hover:bg-slate-800/30"
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-2 min-w-0 font-mono text-xs">
-                      <FileCode className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      <span className="truncate">{file.path}</span>
-                    </span>
-                    <span className="text-[11px] font-mono text-slate-500 tabular-nums shrink-0">
-                      {file.lines} Z.
-                    </span>
-                  </button>
-                );
-              })
+              files.map((file) => (
+                <button
+                  key={file.path}
+                  type="button"
+                  onClick={() => setSelectedPath(file.path)}
+                  className={`w-full text-left px-4 py-2.5 transition-colors flex items-center justify-between gap-2 ${
+                    file.path === activeFile?.path
+                      ? "bg-slate-800/80 text-white"
+                      : "text-slate-300 hover:bg-slate-800/30"
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2 min-w-0 font-mono text-xs">
+                    <FileCode className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    <span className="truncate">{file.path}</span>
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-500 tabular-nums shrink-0">
+                    {file.lines} Z.
+                  </span>
+                </button>
+              ))
             )}
           </div>
 
@@ -202,11 +173,9 @@ export function ModuleExplorerView({ config, authRequired }: ModuleExplorerViewP
                 <div className="px-4 py-3 border-b border-slate-800 bg-slate-900/80 flex items-center justify-between gap-4">
                   <div className="flex items-center gap-2 text-xs min-w-0">
                     <span className="font-mono font-medium text-white truncate">
-                      MMM-RESTAnnouncements/{activeFile.path}
+                      MMM-Announcements/{activeFile.path}
                     </span>
-                    <span aria-hidden="true" className="text-slate-600">
-                      ·
-                    </span>
+                    <span className="text-slate-600">·</span>
                     <span className="font-mono text-slate-400 tabular-nums shrink-0">
                       {activeFile.lines} Zeilen · {(activeFile.size / 1024).toFixed(1)} KB
                     </span>

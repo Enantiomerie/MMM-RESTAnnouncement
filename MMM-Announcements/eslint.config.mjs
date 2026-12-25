@@ -2,11 +2,14 @@ export default [
   {
     files: ["**/*.js", "**/*.mjs"],
     languageOptions: {
-      ecmaVersion: 2022,
+      ecmaVersion: 2024,
       sourceType: "commonjs",
       globals: {
         Module: "readonly",
         Log: "readonly",
+        document: "readonly",
+        window: "readonly",
+        Image: "readonly",
         process: "readonly",
         Buffer: "readonly",
         console: "readonly",

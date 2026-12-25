@@ -1,0 +1,34 @@
+/**
+ * MagicMirror² config.js.template snippet for MMM-Announcements
+ *
+ * Hinweis: Das API-Token gehört NICHT in diese Datei, sondern als
+ * ANNOUNCEMENT_API_TOKEN in /home/pi/magicmirror.env (systemd EnvironmentFile=).
+ */
+
+{
+  module: "MMM-Announcements",
+  position: "top_left",
+  config: {
+    // Dedizierter API-Port (getrennt von MagicMirror² :8080, niemals ins Internet öffnen)
+    apiPort: 8791,
+    apiHost: "0.0.0.0",
+
+    // Zeitzone für Cron-Auswertung (nicht Pi-Systemzeit)
+    timeZone: "Europe/Berlin",
+
+    // Harter Medien-Speicherdeckel (Default 500 MB; HTTP 507 bei Erreichen, kein stilles Löschen)
+    storageCapBytes: 500 * 1024 * 1024,
+
+    // Kompakte 1-Zeilen-CSS-Grid-Übersicht im Ruhezustand
+    showOverview: true,
+    overviewLimit: 6,
+    overviewHorizonHours: 24,
+    showCompleted: true,
+    showSkipped: true,
+    showDisabled: false,
+
+    // Vollbild-Overlay (nur Ebene 3, kein Background-Layer)
+    overlayBlur: true,
+    monochromeOverview: false
+  }
+},
