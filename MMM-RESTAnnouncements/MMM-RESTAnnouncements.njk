@@ -1,0 +1,80 @@
+{#
+  MMM-RESTAnnouncements — Nunjucks Display Template
+  -------------------------------------------------
+  Hinweis zur Rumpfdaten-Integration:
+  Alle dynamischen Daten werden sauber über `getTemplateData()` bereitgestellt:
+    - visibleItems[] : id, title, message, source, priority ('info'|'warning'|'critical'),
+                       icon (FontAwesome-Klassen), remainingSeconds, remainingLabel,
+                       priorityLabel, requiresAck, acknowledged, ackStatusLabel, metadata{}
+    - pagination     : currentPage, pageCount, hasMultiplePages
+    - stats          : total, active, scheduled, acknowledged, expired, criticalActive
+    - hasCritical    : Boolean
+    - config         : Modulkonfiguration aus config.js
+    - strings        : Lokalisierte Texte (de / en)
+
+  Nunjucks-Autoescaping ist aktiv — verwenden Sie niemals `| safe` für REST-Benutzereingaben.
+  Um bestehende Rumpfdaten einzubinden, ersetzen Sie den Inhaltsblock innerhalb von
+  `.mmm-ra-list` oder verweisen Sie via `config.templatePath` auf Ihr eigenes `.njk`-Template.
+#}
+
+<div class="mmm-ra-root {% if hasCritical %}mmm-ra-has-critical{% endif %} {{ config.customClassName }}">
+  {% if not loaded %}
+    <div class="mmm-ra-state dimmed small">{{ strings.loading }}</div>
+  {% elseif errorMessage %}
+    <div class="mmm-ra-state mmm-ra-error small">{{ errorMessage }}</div>
+  {% elseif visibleItems.length == 0 %}
+    {% if not config.hideWhenEmpty %}
+      <div class="mmm-ra-state dimmed small">{{ strings.empty }}</div>
+    {% endif %}
+  {% else %}
+    {% if config.showHeader %}
+      <div class="mmm-ra-header small dimmed">
+        <span class="mmm-ra-header-title">{{ strings.header }}</span>
+        {% if pagination.hasMultiplePages %}
+          <span class="mmm-ra-pagination">{{ strings.pageIndicator }}</span>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    <ul class="mmm-ra-list" role="list">
+      {% for item in visibleItems %}
+        <li class="mmm-ra-item mmm-ra-priority-{{ item.priority }} {% if item.acknowledged %}mmm-ra-acknowledged{% endif %}" data-id="{{ item.id }}">
+          {% if config.showIcons %}
+            <div class="mmm-ra-icon" aria-hidden="true">
+              <i class="{{ item.icon }}"></i>
+            </div>
+          {% endif %}
+
+          <div class="mmm-ra-body">
+            <div class="mmm-ra-top-row">
+              {% if item.title %}
+                <span class="mmm-ra-title bright">{{ item.title }}</span>
+              {% endif %}
+              <span class="mmm-ra-priority-text xsmall">{{ item.priorityLabel }}</span>
+            </div>
+
+            <div class="mmm-ra-message normal">{{ item.message }}</div>
+
+            <div class="mmm-ra-meta xsmall dimmed">
+              {% if config.showSource and item.source %}
+                <span class="mmm-ra-source">{{ item.source }}</span>
+              {% endif %}
+              {% if config.showCountdown and item.remainingLabel %}
+                <span class="mmm-ra-countdown">{{ item.remainingLabel }}</span>
+              {% endif %}
+              {% if item.ackStatusLabel %}
+                <span class="mmm-ra-ack-label">{{ item.ackStatusLabel }}</span>
+              {% endif %}
+            </div>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+
+    {% if not config.showHeader and pagination.hasMultiplePages %}
+      <div class="mmm-ra-footer xsmall dimmed">
+        <span>{{ strings.pageIndicator }}</span>
+      </div>
+    {% endif %}
+  {% endif %}
+</div>

@@ -1,0 +1,11 @@
+{
+  "LOADING": "Loading announcements …",
+  "NO_ANNOUNCEMENTS": "No active announcements",
+  "HEADER_TITLE": "Announcements",
+  "PAGE_INDICATOR": "Page {current} / {total}",
+  "PRIORITY_INFO": "Info",
+  "PRIORITY_WARNING": "Warning",
+  "PRIORITY_CRITICAL": "Critical",
+  "STATUS_ACKNOWLEDGED": "Acknowledged",
+  "STATUS_ACK_REQUIRED": "Ack required"
+}

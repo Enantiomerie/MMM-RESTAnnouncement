@@ -1,0 +1,144 @@
+/*
+ * MMM-RESTAnnouncements — Scoped Stylesheet
+ * Alle Selektoren sind strikt mit .mmm-ra-* gekapselt, um Kollisionen mit
+ * MagicMirror²-Kernstilen oder anderen Modulen auszuschließen.
+ * Anpassungen über custom.css erfolgen bequem über die CSS Custom Properties.
+ */
+
+.MMM-RESTAnnouncements {
+  --mmm-ra-max-width: 480px;
+  --mmm-ra-gap: 12px;
+  --mmm-ra-radius: 6px;
+  --mmm-ra-surface: rgba(255, 255, 255, 0.04);
+  --mmm-ra-border: rgba(255, 255, 255, 0.14);
+  --mmm-ra-info: #93c5fd;
+  --mmm-ra-warning: #fbbf24;
+  --mmm-ra-critical: #f87171;
+  --mmm-ra-ack: #4ade80;
+}
+
+.MMM-RESTAnnouncements .mmm-ra-root {
+  max-width: var(--mmm-ra-max-width);
+  text-align: left;
+}
+
+.MMM-RESTAnnouncements .mmm-ra-header,
+.MMM-RESTAnnouncements .mmm-ra-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.MMM-RESTAnnouncements .mmm-ra-footer {
+  margin-top: 8px;
+  margin-bottom: 0;
+  justify-content: flex-end;
+}
+
+.MMM-RESTAnnouncements .mmm-ra-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mmm-ra-gap);
+}
+
+.MMM-RESTAnnouncements .mmm-ra-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--mmm-ra-radius);
+  background: var(--mmm-ra-surface);
+  border: 1px solid var(--mmm-ra-border);
+}
+
+.MMM-RESTAnnouncements .mmm-ra-priority-warning {
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.MMM-RESTAnnouncements .mmm-ra-priority-critical {
+  border-color: rgba(248, 113, 113, 0.65);
+  background: rgba(248, 113, 113, 0.08);
+}
+
+.MMM-RESTAnnouncements .mmm-ra-acknowledged {
+  opacity: 0.65;
+}
+
+.MMM-RESTAnnouncements .mmm-ra-icon {
+  flex: 0 0 auto;
+  width: 24px;
+  text-align: center;
+  padding-top: 2px;
+  font-size: 1.05em;
+}
+
+.MMM-RESTAnnouncements .mmm-ra-priority-info .mmm-ra-icon,
+.MMM-RESTAnnouncements .mmm-ra-priority-info .mmm-ra-priority-text {
+  color: var(--mmm-ra-info);
+}
+
+.MMM-RESTAnnouncements .mmm-ra-priority-warning .mmm-ra-icon,
+.MMM-RESTAnnouncements .mmm-ra-priority-warning .mmm-ra-priority-text {
+  color: var(--mmm-ra-warning);
+}
+
+.MMM-RESTAnnouncements .mmm-ra-priority-critical .mmm-ra-icon,
+.MMM-RESTAnnouncements .mmm-ra-priority-critical .mmm-ra-priority-text {
+  color: var(--mmm-ra-critical);
+}
+
+.MMM-RESTAnnouncements .mmm-ra-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.MMM-RESTAnnouncements .mmm-ra-top-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.MMM-RESTAnnouncements .mmm-ra-title {
+  font-weight: 600;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.MMM-RESTAnnouncements .mmm-ra-priority-text {
+  flex: 0 0 auto;
+  opacity: 0.9;
+}
+
+.MMM-RESTAnnouncements .mmm-ra-message {
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.MMM-RESTAnnouncements .mmm-ra-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.MMM-RESTAnnouncements .mmm-ra-meta > span:not(:last-child)::after {
+  content: "·";
+  margin-left: 8px;
+  opacity: 0.6;
+}
+
+.MMM-RESTAnnouncements .mmm-ra-acknowledged .mmm-ra-ack-label {
+  color: var(--mmm-ra-ack);
+}
+
+.MMM-RESTAnnouncements .mmm-ra-error {
+  color: var(--mmm-ra-critical);
+}

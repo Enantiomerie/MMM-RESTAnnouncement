@@ -1,0 +1,6 @@
+{
+  "name": "MMM-RESTAnnouncements",
+  "description": "MagicMirror² Modul zur Anzeige wichtiger Nachrichten per REST-Schnittstelle inklusive Live-Simulator, REST-Konsole und Best-Practices-Audit.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
