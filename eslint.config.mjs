@@ -1,5 +1,8 @@
 export default [
   {
+    ignores: ["node_modules/**", "data/**"]
+  },
+  {
     files: ["**/*.js", "**/*.mjs"],
     languageOptions: {
       ecmaVersion: 2024,
@@ -10,6 +13,8 @@ export default [
         document: "readonly",
         window: "readonly",
         Image: "readonly",
+        Intl: "readonly",
+        URL: "readonly",
         process: "readonly",
         Buffer: "readonly",
         console: "readonly",
