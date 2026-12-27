@@ -1,4 +1,4 @@
-# MMM-Announcements
+# MMM-RESTAnnouncements
 
 [![MagicMirror²](https://img.shields.io/badge/MagicMirror%C2%B2-%E2%89%A5%202.38.0-blue.svg)](https://magicmirror.builders/)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022.22.2-green.svg)](https://nodejs.org/)
@@ -19,7 +19,7 @@ Designed for home-network automations such as **n8n**, Home Assistant, or Node-R
 - **Compact 1-Line CSS Grid Overview:** When idle, renders a space-saving single-line list of upcoming, playing, completed, skipped, and optionally disabled announcements with FontAwesome status and media icons.
 - **Single Scheduled Events & Optional Cron Series:** Supports one-off ISO-8601 `scheduledAt` announcements (ideal for daily n8n rule generation) as well as 5-field `cron` expressions evaluated in the configured MagicMirror² timezone.
 - **Strict Pure-Node Media Pipeline:** Validates files strictly by **magic bytes** (`png`, `jpg`, `gif`, `webp`, `mp3`, `mp4`), enforces a **≤ 10 second** duration ceiling on both MP3 and MP4 (`413`), blocks forbidden combinations (`mp3 + mp4` and `image + mp4`, `400`), deduplicates blobs by **SHA-256**, enforces a hard storage cap (`507`, zero silent eviction), and runs boot + monthly garbage collection.
-- **Production-Ready REST API (`/api/v1`):** Dedicated HTTP port (`8791`), Fail-Closed Bearer authentication (`ANNOUNCEMENT_API_TOKEN`, `crypto.timingSafeEqual`), `Idempotency-Key` support on all `POST` endpoints, RFC 9457 `application/problem+json` error responses, and offline **Swagger UI** at `/api/v1/docs` (bundled locally via `swagger-ui-dist`, zero CDN).
+- **Production-Ready REST API (`/api/v1`):** Dedicated HTTP port (`8791`), Fail-Closed Bearer authentication configured via `config.apiTokens` (list of tokens verified via `crypto.timingSafeEqual`), `Idempotency-Key` support on all `POST` endpoints, RFC 9457 `application/problem+json` error responses, and offline **Swagger UI** at `/api/v1/docs` (bundled locally via `swagger-ui-dist`, zero CDN).
 
 ---
 
@@ -55,33 +55,28 @@ Designed for home-network automations such as **n8n**, Home Assistant, or Node-R
 
 ## Installation
 
-Clone this repository into your `MagicMirror/modules` directory and install production dependencies:
+Clone this repository into your `MagicMirror/modules/MMM-RESTAnnouncements` directory (the folder name **must** be `MMM-RESTAnnouncements` to match MagicMirror² module registration) and install production dependencies:
 
 ```bash
 cd ~/MagicMirror/modules
-git clone https://github.com/<your-user>/MMM-Announcements.git
-cd MMM-Announcements
+git clone https://github.com/Enantiomerie/MMM-RESTAnnouncement.git MMM-RESTAnnouncements
+cd MMM-RESTAnnouncements
 npm ci --omit=dev
 ```
 
-### Environment & API Token Setup (Fail-Closed)
+### API Token Setup (Fail-Closed)
 
-Never store your API token in `config/config.js` or commit it to Git. `MMM-Announcements` reads `ANNOUNCEMENT_API_TOKEN` exclusively from the process environment and **fails closed** (`HTTP 401`) on all protected routes if it is unset.
+`MMM-RESTAnnouncements` enforces **fail-closed** Bearer authentication (`HTTP 401`) on all protected `/api/v1/*` routes whenever `config.apiTokens` is empty. Define one or more long random tokens as a list in `config.apiTokens` inside `~/MagicMirror/config/config.js` — for example, separate tokens for **n8n**, **Home Assistant**, and a local CLI script, or two overlapping tokens during key rotation:
 
-1. Create a restricted environment file on your Raspberry Pi (e.g. `/home/pi/magicmirror.env`):
-   ```bash
-   install -m 600 /dev/null /home/pi/magicmirror.env
-   ```
-2. Add your generated random Bearer token:
-   ```dotenv
-   ANNOUNCEMENT_API_TOKEN=replace-with-a-long-random-hex-or-base64-token
-   ANNOUNCEMENT_LOG_LEVEL=info
-   ```
-3. Reference the file in your MagicMirror² `systemd` unit:
-   ```ini
-   [Service]
-   EnvironmentFile=/home/pi/magicmirror.env
-   ```
+```js
+apiTokens: [
+  "n8n-9f8e7d6c5b4a3210fedcba9876543210",
+  "ha-1a2b3c4d5e6f708192a3b4c5d6e7f809",
+  "cli-0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+]
+```
+
+> **Security Note:** Never commit plaintext tokens to Git. Keep `config/config.js` readable only by your MagicMirror² user (`chmod 600 ~/MagicMirror/config/config.js`).
 
 > **GitOps & Data Ownership:** Your repository owns code and `package-lock.json`. The module owns `data/` (`announcements.json`, `schedule.json`, `blobs/`), which is excluded via `.gitignore` and never overwritten on updates.
 
@@ -90,7 +85,7 @@ Never store your API token in `config/config.js` or commit it to Git. `MMM-Annou
 ## Updating
 
 ```bash
-cd ~/MagicMirror/modules/MMM-Announcements
+cd ~/MagicMirror/modules/MMM-RESTAnnouncements
 git pull
 npm ci --omit=dev
 ```
@@ -105,12 +100,18 @@ Add the following entry to the `modules` array in `~/MagicMirror/config/config.j
 
 ```js
 {
-  module: "MMM-Announcements",
+  module: "MMM-RESTAnnouncements",
   position: "top_left",
   config: {
     apiPort: 8791,
     apiHost: "0.0.0.0",
+    apiTokens: [
+      "n8n-9f8e7d6c5b4a3210fedcba9876543210",
+      "ha-1a2b3c4d5e6f708192a3b4c5d6e7f809",
+      "cli-0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+    ],
     timeZone: "Europe/Berlin",
+    logLevel: "info",
     storageCapBytes: 500 * 1024 * 1024,
 
     // Compact 1-line CSS Grid overview while idle
@@ -135,7 +136,9 @@ Add the following entry to the `modules` array in `~/MagicMirror/config/config.j
 | :--- | :--- | :--- | :--- |
 | `apiPort` | `number` | `8791` | Dedicated HTTP port for the `/api/v1` REST server (separate from MagicMirror² `:8080`). Keep restricted to your LAN. |
 | `apiHost` | `string` | `"0.0.0.0"` | Bind address for the REST server (use `"127.0.0.1"` if placing behind a local reverse proxy). |
+| `apiTokens` | `string[]` | `[]` | List of allowed Bearer tokens for `/api/v1/*` (e.g. separate keys per client or rotation). Fail-closed (`HTTP 401`) when empty; never exposed in templates, DOM, `/api/v1/config`, or logs. |
 | `timeZone` | `string` | `"Europe/Berlin"` | IANA timezone used for `cron` evaluation and overview time formatting. |
+| `logLevel` | `string` | `"info"` | Log verbosity for `node_helper` (`"error"`, `"warn"`, `"info"`, or `"debug"`). |
 | `storageCapBytes` | `number` | `524288000` (500 MB) | Hard disk quota for `data/blobs/`. Uploads exceeding the cap return `HTTP 507` with zero silent eviction. |
 | `showOverview` | `boolean` | `true` | Shows or hides the compact 1-line CSS Grid list in the configured MagicMirror² region when idle. |
 | `overviewLimit` | `number` | `6` | Maximum number of rows rendered in the overview list. |
@@ -156,7 +159,7 @@ The REST server listens on `http://<mirror-host>:8791/api/v1`. Full interactive 
 - **Swagger UI:** `http://<mirror-host>:8791/api/v1/docs` (also redirected from `/docs`)
 - **OpenAPI 3.1 Spec:** `http://<mirror-host>:8791/api/v1/openapi.yaml`
 
-All protected endpoints require `Authorization: Bearer <ANNOUNCEMENT_API_TOKEN>`. Error responses conform to **RFC 9457** (`application/problem+json`). All `POST` endpoints support the `Idempotency-Key` header to make retries from n8n safe.
+All protected endpoints require `Authorization: Bearer <token>` matching one of the entries in `config.apiTokens`. Error responses conform to **RFC 9457** (`application/problem+json`). All `POST` endpoints support the `Idempotency-Key` header to make retries from n8n safe.
 
 | Method | Path | Auth | Description |
 | :--- | :--- | :---: | :--- |
@@ -189,7 +192,7 @@ All protected endpoints require `Authorization: Bearer <ANNOUNCEMENT_API_TOKEN>`
 
 ```bash
 curl -X POST http://magicmirror.local:8791/api/v1/announcements \
-  -H "Authorization: Bearer $ANNOUNCEMENT_API_TOKEN" \
+  -H "Authorization: Bearer <YOUR_API_TOKEN>" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: n8n-bananas-2026-12-25" \
   -d '{
@@ -207,11 +210,11 @@ curl -X POST http://magicmirror.local:8791/api/v1/announcements \
 
 ```bash
 curl -X POST "http://magicmirror.local:8791/api/v1/announcements/${ANNOUNCEMENT_ID}/media" \
-  -H "Authorization: Bearer $ANNOUNCEMENT_API_TOKEN" \
+  -H "Authorization: Bearer <YOUR_API_TOKEN>" \
   -F "file=@./bananas.jpg"
 
 curl -X POST "http://magicmirror.local:8791/api/v1/announcements/${ANNOUNCEMENT_ID}/media" \
-  -H "Authorization: Bearer $ANNOUNCEMENT_API_TOKEN" \
+  -H "Authorization: Bearer <YOUR_API_TOKEN>" \
   -F "file=@./chime.mp3"
 ```
 
@@ -219,7 +222,7 @@ curl -X POST "http://magicmirror.local:8791/api/v1/announcements/${ANNOUNCEMENT_
 
 ```bash
 curl -X POST "http://magicmirror.local:8791/api/v1/announcements/${ANNOUNCEMENT_ID}/play" \
-  -H "Authorization: Bearer $ANNOUNCEMENT_API_TOKEN"
+  -H "Authorization: Bearer <YOUR_API_TOKEN>"
 ```
 
 ---
@@ -235,7 +238,7 @@ curl -X POST "http://magicmirror.local:8791/api/v1/announcements/${ANNOUNCEMENT_
 
 ## Development & Testing
 
-Run the built-in Node.js test suite (magic-byte sniffing, MP3/MP4 ≤ 10 s enforcement, forbidden combinations, SHA-256 deduplication, `507` storage cap, GC, scheduler collisions, Variant A timeout, fail-closed auth, and `Idempotency-Key`):
+Run the built-in Node.js test suite (magic-byte sniffing, MP3/MP4 ≤ 10 s enforcement, forbidden combinations, SHA-256 deduplication, `507` storage cap, GC, scheduler collisions, Variant A timeout, fail-closed `apiTokens` list auth, naming & socket notification parity, and `Idempotency-Key`):
 
 ```bash
 npm test

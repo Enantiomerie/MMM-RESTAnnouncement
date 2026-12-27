@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: MMM-Announcements API
+  title: MMM-RESTAnnouncements API
   version: 1.0.0
   description: |
     Self-hosted MagicMirror² announcement playback API designed for n8n and home automation clients.
@@ -13,7 +13,7 @@ info:
     - Image (`png`/`jpg`/`gif`/`webp`) + Video (`mp4`)
 servers:
   - url: /api/v1
-    description: MMM-Announcements v1 API
+    description: MMM-RESTAnnouncements v1 API
 security:
   - bearerAuth: []
 paths:
@@ -234,6 +234,10 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
+      description: |
+        Fail-closed Bearer token authentication configured strictly via `config.apiTokens`
+        (list of non-empty strings). If `config.apiTokens` is empty, all protected endpoints
+        return HTTP 401.
   parameters:
     AnnouncementId:
       name: id

@@ -1,14 +1,14 @@
 {
-  "name": "mmm-announcements",
+  "name": "mmm-restannouncements",
   "version": "1.0.0",
   "type": "commonjs",
   "description": "MagicMirror² module for scheduled and instant multimedia announcements (text, image, MP3 <= 10s, MP4 <= 10s) via /api/v1 REST API.",
-  "main": "MMM-Announcements.js",
+  "main": "MMM-RESTAnnouncements.js",
   "scripts": {
-    "dev": "node -e \"const os=require('node:os'),path=require('node:path'),express=require('express'),{createLogger}=require('./lib/logger'),{MediaStore}=require('./lib/mediaStore'),{AnnouncementService}=require('./lib/announcementStore'),{createApiV1Router}=require('./lib/restRouter');(async()=>{const d=path.join(os.tmpdir(),'mmm-announcements-dev'),l=createLogger(console),m=new MediaStore({dataDir:d,logger:l}),s=new AnnouncementService({dataDir:d,timeZone:'Europe/Berlin',mediaStore:m,logger:l});await s.init();const a=express();a.disable('x-powered-by');a.use('/api/v1',createApiV1Router({service:s,mediaStore:m,getToken:()=>(process.env.ANNOUNCEMENT_API_TOKEN||'').trim(),getPublicConfig:()=>({apiPort:3000,timeZone:s.timeZone}),openApiPath:path.resolve(process.cwd(),'openapi.yaml'),logger:l}));a.get('/',(_q,r)=>r.redirect(302,'/api/v1/docs'));a.get('/docs',(_q,r)=>r.redirect(302,'/api/v1/docs'));a.listen(3000,'0.0.0.0',()=>console.log('MMM-Announcements /api/v1 + Swagger UI listening on http://0.0.0.0:3000/api/v1/docs'));})().catch((e)=>{console.error(e);process.exit(1);});\" --",
+    "dev": "node -e \"const os=require('node:os'),path=require('node:path'),express=require('express'),{createLogger}=require('./lib/logger'),{MediaStore}=require('./lib/mediaStore'),{AnnouncementService}=require('./lib/announcementStore'),{createApiV1Router}=require('./lib/restRouter');(async()=>{const d=path.join(os.tmpdir(),'mmm-restannouncements-dev'),l=createLogger(console),m=new MediaStore({dataDir:d,logger:l}),s=new AnnouncementService({dataDir:d,timeZone:'Europe/Berlin',mediaStore:m,logger:l});await s.init();const a=express();a.disable('x-powered-by');a.use('/api/v1',createApiV1Router({service:s,mediaStore:m,getTokens:()=>[],getPublicConfig:()=>({apiPort:3000,timeZone:s.timeZone}),openApiPath:path.resolve(process.cwd(),'openapi.yaml'),logger:l}));a.get('/',(_q,r)=>r.redirect(302,'/api/v1/docs'));a.get('/docs',(_q,r)=>r.redirect(302,'/api/v1/docs'));a.listen(3000,'0.0.0.0',()=>console.log('MMM-RESTAnnouncements /api/v1 + Swagger UI listening on http://0.0.0.0:3000/api/v1/docs'));})().catch((e)=>{console.error(e);process.exit(1);});\" --",
     "test": "node --test tests/*.test.mjs",
     "lint": "eslint .",
-    "build": "node --check MMM-Announcements.js && node --check node_helper.js && node --test tests/*.test.mjs"
+    "build": "node --check MMM-RESTAnnouncements.js && node --check node_helper.js && node --test tests/*.test.mjs"
   },
   "keywords": [
     "MagicMirror",
@@ -20,7 +20,7 @@
     "n8n",
     "cron"
   ],
-  "author": "MMM-Announcements Contributors",
+  "author": "MMM-RESTAnnouncements Contributors",
   "license": "MIT",
   "engines": {
     "node": ">=22.22.2"

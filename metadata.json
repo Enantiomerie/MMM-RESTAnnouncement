@@ -1,6 +1,4 @@
 {
   "name": "MMM-RESTAnnouncements",
-  "description": "MagicMirror² Modul zur Anzeige wichtiger Nachrichten per REST-Schnittstelle inklusive Live-Simulator, REST-Konsole und Best-Practices-Audit.",
-  "requestFramePermissions": [],
-  "majorCapabilities": []
+  "description": "MagicMirror² module for scheduled and on-demand multimedia announcements (text, images, MP3 <= 10s, MP4 <= 10s) controlled via an OpenAPI 3.1 REST API (/api/v1)."
 }

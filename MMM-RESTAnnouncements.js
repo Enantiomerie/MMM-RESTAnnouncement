@@ -1,12 +1,16 @@
 /* global Module, Log */
 
-Module.register("MMM-Announcements", {
+Module.register("MMM-RESTAnnouncements", {
   requiresVersion: "2.38.0",
 
   defaults: {
     // Dedicated backend REST server port (separate from MagicMirror² :8080)
     apiPort: 8791,
     apiHost: "0.0.0.0",
+    // List of allowed Bearer tokens for /api/v1/* (fail-closed HTTP 401 when empty)
+    apiTokens: [],
+    // Optional backend log level ("info" | "debug")
+    logLevel: "info",
     // Timezone used for Cron evaluation (never falls back blindly to Pi system clock)
     timeZone: "Europe/Berlin",
     // Hard media storage cap in bytes (default 500 MB; 507 when full, never evicts)
@@ -43,16 +47,18 @@ Module.register("MMM-Announcements", {
     this.textProgressRaf = null;
     this.activeMediaEl = null;
 
-    this.sendSocketNotification("MMM_ANNOUNCEMENTS_INIT", {
+    this.sendSocketNotification("MMM_RESTANNOUNCEMENTS_INIT", {
       apiPort: this.config.apiPort,
       apiHost: this.config.apiHost,
+      apiTokens: this.config.apiTokens,
+      logLevel: this.config.logLevel,
       timeZone: this.config.timeZone,
       storageCapBytes: this.config.storageCapBytes
     });
   },
 
   getStyles() {
-    return [this.file("MMM-Announcements.css"), "font-awesome.css"];
+    return [this.file("MMM-RESTAnnouncements.css"), "font-awesome.css"];
   },
 
   getTranslations() {
@@ -63,20 +69,21 @@ Module.register("MMM-Announcements", {
   },
 
   getTemplate() {
-    return "MMM-Announcements.njk";
+    return "MMM-RESTAnnouncements.njk";
   },
 
   getTemplateData() {
     const rows = this.buildOverviewRows();
+    const safeConfig = { ...this.config };
+    delete safeConfig.apiTokens;
     return {
       loaded: this.loaded,
       errorMessage: this.errorMessage,
-      config: this.config,
+      config: safeConfig,
       rows,
       strings: {
         loading: this.translate("LOADING"),
-        empty: this.translate("NO_ANNOUNCEMENTS"),
-        header: this.translate("OVERVIEW_HEADER")
+        empty: this.translate("NO_ANNOUNCEMENTS")
       }
     };
   },
@@ -172,12 +179,12 @@ Module.register("MMM-Announcements", {
 
   resume() {
     this.suspended = false;
-    this.sendSocketNotification("MMM_ANNOUNCEMENTS_REFRESH");
+    this.sendSocketNotification("MMM_RESTANNOUNCEMENTS_REFRESH");
     Log.info(`[${this.name}] Resumed.`);
   },
 
   socketNotificationReceived(notification, payload) {
-    if (notification === "MMM_ANNOUNCEMENTS_STATE" && payload) {
+    if (notification === "MMM_RESTANNOUNCEMENTS_STATE" && payload) {
       this.loaded = true;
       this.errorMessage = null;
       this.schedule = payload.schedule || null;
@@ -189,7 +196,7 @@ Module.register("MMM-Announcements", {
       return;
     }
 
-    if (notification === "MMM_ANNOUNCEMENTS_PLAY" && payload && payload.announcement) {
+    if (notification === "MMM_RESTANNOUNCEMENTS_PLAY" && payload && payload.announcement) {
       if (this.suspended) return;
       if (payload.apiBaseUrl) {
         this.apiBaseUrl = payload.apiBaseUrl;
@@ -198,7 +205,7 @@ Module.register("MMM-Announcements", {
       return;
     }
 
-    if (notification === "MMM_ANNOUNCEMENTS_ERROR" && payload) {
+    if (notification === "MMM_RESTANNOUNCEMENTS_ERROR" && payload) {
       this.loaded = true;
       this.errorMessage = payload.message || "Error";
       this.updateDom(this.config.animationSpeed);
@@ -209,14 +216,14 @@ Module.register("MMM-Announcements", {
     if (this.overlayRoot && document.body.contains(this.overlayRoot)) {
       return this.overlayRoot;
     }
-    const existing = document.getElementById("mmm-ann-overlay");
+    const existing = document.getElementById("mmm-restann-overlay");
     if (existing) {
       this.overlayRoot = existing;
       return existing;
     }
     const root = document.createElement("div");
-    root.id = "mmm-ann-overlay";
-    root.className = "mmm-ann-overlay";
+    root.id = "mmm-restann-overlay";
+    root.className = "mmm-restann-overlay";
     root.setAttribute("role", "dialog");
     root.setAttribute("aria-live", "assertive");
     document.body.appendChild(root);
@@ -250,19 +257,19 @@ Module.register("MMM-Announcements", {
 
     const root = this.ensureOverlayRoot();
     root.replaceChildren();
-    root.classList.toggle("mmm-ann-overlay-blur", Boolean(this.config.overlayBlur));
+    root.classList.toggle("mmm-restann-overlay-blur", Boolean(this.config.overlayBlur));
 
     const stage = document.createElement("div");
-    stage.className = "mmm-ann-stage";
+    stage.className = "mmm-restann-stage";
 
     // Build layout depending on allowed combination
     if (videoMedia) {
-      stage.classList.add(hasText ? "mmm-ann-layout-text-video" : "mmm-ann-layout-video-only");
+      stage.classList.add(hasText ? "mmm-restann-layout-text-video" : "mmm-restann-layout-video-only");
       if (hasText) {
         stage.appendChild(this.createTextBlock(ann, true));
       }
       const videoEl = document.createElement("video");
-      videoEl.className = "mmm-ann-video";
+      videoEl.className = "mmm-restann-video";
       videoEl.src = mediaUrl(videoMedia);
       videoEl.playsInline = true;
       videoEl.autoplay = false;
@@ -270,12 +277,12 @@ Module.register("MMM-Announcements", {
       stage.appendChild(videoEl);
       this.activeMediaEl = videoEl;
     } else if (imageMedia) {
-      stage.classList.add("mmm-ann-layout-image");
+      stage.classList.add("mmm-restann-layout-image");
       if (hasText) {
         stage.appendChild(this.createTextBlock(ann, true));
       }
       const imgEl = document.createElement("img");
-      imgEl.className = "mmm-ann-image";
+      imgEl.className = "mmm-restann-image";
       imgEl.src = mediaUrl(imageMedia);
       imgEl.alt = ann.title || "Announcement";
       stage.appendChild(imgEl);
@@ -288,16 +295,16 @@ Module.register("MMM-Announcements", {
         this.activeMediaEl = audioEl;
       }
     } else if (audioMedia && !hasText) {
-      stage.classList.add("mmm-ann-layout-audio-only");
+      stage.classList.add("mmm-restann-layout-audio-only");
       const iconWrap = document.createElement("div");
-      iconWrap.className = "mmm-ann-audio-hero";
+      iconWrap.className = "mmm-restann-audio-hero";
       const iconEl = document.createElement("i");
       iconEl.className = "fa-solid fa-volume-high";
       iconWrap.appendChild(iconEl);
       stage.appendChild(iconWrap);
 
       const labelEl = document.createElement("div");
-      labelEl.className = "mmm-ann-audio-label";
+      labelEl.className = "mmm-restann-audio-label";
       labelEl.textContent = this.translate("AUDIO_ANNOUNCEMENT");
       stage.appendChild(labelEl);
 
@@ -307,7 +314,7 @@ Module.register("MMM-Announcements", {
       stage.appendChild(audioEl);
       this.activeMediaEl = audioEl;
     } else {
-      stage.classList.add("mmm-ann-layout-text");
+      stage.classList.add("mmm-restann-layout-text");
       stage.appendChild(this.createTextBlock(ann, false));
       if (audioMedia) {
         const audioEl = document.createElement("audio");
@@ -328,7 +335,7 @@ Module.register("MMM-Announcements", {
     root.appendChild(hud.container);
 
     // Trigger smooth compositor fade-in
-    root.classList.add("mmm-ann-visible");
+    root.classList.add("mmm-restann-visible");
 
     const state = {
       playbackId,
@@ -436,17 +443,17 @@ Module.register("MMM-Announcements", {
 
   createTextBlock(ann, compact) {
     const wrap = document.createElement("div");
-    wrap.className = compact ? "mmm-ann-text-block mmm-ann-text-compact" : "mmm-ann-text-block";
+    wrap.className = compact ? "mmm-restann-text-block mmm-restann-text-compact" : "mmm-restann-text-block";
 
     if (ann.title) {
       const h = document.createElement("div");
-      h.className = "mmm-ann-overlay-title";
+      h.className = "mmm-restann-overlay-title";
       h.textContent = ann.title;
       wrap.appendChild(h);
     }
     if (ann.text) {
       const p = document.createElement("div");
-      p.className = "mmm-ann-overlay-text";
+      p.className = "mmm-restann-overlay-text";
       p.textContent = ann.text;
       wrap.appendChild(p);
     }
@@ -459,26 +466,26 @@ Module.register("MMM-Announcements", {
     const circumference = 2 * Math.PI * radius;
 
     const container = document.createElement("div");
-    container.className = "mmm-ann-progress-hud";
+    container.className = "mmm-restann-progress-hud";
 
     const svgWrap = document.createElement("div");
-    svgWrap.className = "mmm-ann-ring-wrap";
+    svgWrap.className = "mmm-restann-ring-wrap";
 
     const svg = document.createElementNS(SVG_NS, "svg");
     svg.setAttribute("viewBox", "0 0 56 56");
-    svg.setAttribute("class", "mmm-ann-ring-svg");
+    svg.setAttribute("class", "mmm-restann-ring-svg");
 
     const bgCircle = document.createElementNS(SVG_NS, "circle");
     bgCircle.setAttribute("cx", "28");
     bgCircle.setAttribute("cy", "28");
     bgCircle.setAttribute("r", String(radius));
-    bgCircle.setAttribute("class", "mmm-ann-ring-track");
+    bgCircle.setAttribute("class", "mmm-restann-ring-track");
 
     const fgCircle = document.createElementNS(SVG_NS, "circle");
     fgCircle.setAttribute("cx", "28");
     fgCircle.setAttribute("cy", "28");
     fgCircle.setAttribute("r", String(radius));
-    fgCircle.setAttribute("class", "mmm-ann-ring-fill");
+    fgCircle.setAttribute("class", "mmm-restann-ring-fill");
     fgCircle.style.strokeDasharray = `${circumference}`;
     fgCircle.style.strokeDashoffset = `${circumference}`;
 
@@ -487,7 +494,7 @@ Module.register("MMM-Announcements", {
     svgWrap.appendChild(svg);
 
     const centerEl = document.createElement("div");
-    centerEl.className = "mmm-ann-ring-center";
+    centerEl.className = "mmm-restann-ring-center";
     if (repeatCount > 1) {
       centerEl.textContent = `1/${repeatCount}`;
     } else if (hasAudio) {
@@ -506,7 +513,7 @@ Module.register("MMM-Announcements", {
     svgWrap.appendChild(centerEl);
 
     const timeEl = document.createElement("div");
-    timeEl.className = "mmm-ann-ring-time";
+    timeEl.className = "mmm-restann-ring-time";
     timeEl.textContent = "0:00";
 
     container.appendChild(svgWrap);
@@ -555,12 +562,12 @@ Module.register("MMM-Announcements", {
     this.activePlayback = null;
 
     if (this.overlayRoot) {
-      this.overlayRoot.classList.remove("mmm-ann-visible");
+      this.overlayRoot.classList.remove("mmm-restann-visible");
       this.overlayRoot.replaceChildren();
     }
 
     if (notifyBackend && finishedId) {
-      this.sendSocketNotification("MMM_ANNOUNCEMENTS_PLAYBACK_FINISHED", {
+      this.sendSocketNotification("MMM_RESTANNOUNCEMENTS_PLAYBACK_FINISHED", {
         playbackId: finishedId,
         reason: "completed"
       });

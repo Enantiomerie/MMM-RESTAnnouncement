@@ -1,0 +1,38 @@
+{#
+  MMM-RESTAnnouncements — Kompakte 1-Zeilen-CSS-Grid-Übersicht
+  Wird in der konfigurierten MagicMirror²-Region angezeigt, während kein Vollbild-Announcement läuft.
+  Aktive Durchsagen laufen entkoppelt im Vollbild-Overlay (Ebene 3, kein Background-Layer).
+#}
+
+{% if config.showOverview %}
+  <div class="mmm-restann-overview {% if config.monochromeOverview %}mmm-restann-monochrome{% endif %}">
+    {% if not loaded %}
+      <div class="mmm-restann-empty dimmed xsmall">{{ strings.loading }}</div>
+    {% elseif errorMessage %}
+      <div class="mmm-restann-error xsmall">{{ errorMessage }}</div>
+    {% elseif rows.length == 0 %}
+      <div class="mmm-restann-empty dimmed xsmall">{{ strings.empty }}</div>
+    {% else %}
+      <ul class="mmm-restann-grid-list" role="list">
+        {% for row in rows %}
+          <li class="mmm-restann-grid-row mmm-restann-status-{{ row.status }} {% if row.dimmed %}mmm-restann-dimmed{% endif %}">
+            <span class="mmm-restann-col-type" aria-hidden="true">
+              <i class="{{ row.typeIcon }}"></i>
+            </span>
+            <span class="mmm-restann-col-time">{{ row.timeLabel }}</span>
+            <span class="mmm-restann-col-title">{{ row.title }}</span>
+            <span class="mmm-restann-col-media" aria-hidden="true">
+              {% if row.hasImage %}<i class="fa-regular fa-image"></i>{% endif %}
+              {% if row.hasAudio %}<i class="fa-solid fa-volume-high"></i>{% endif %}
+              {% if row.hasVideo %}<i class="fa-solid fa-film"></i>{% endif %}
+              {% if row.repeatLabel %}<span class="mmm-restann-repeat-tag">{{ row.repeatLabel }}</span>{% endif %}
+            </span>
+            <span class="mmm-restann-col-status" aria-hidden="true">
+              <i class="{{ row.statusIcon }}"></i>
+            </span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </div>
+{% endif %}

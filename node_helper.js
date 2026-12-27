@@ -9,6 +9,7 @@ const { MediaStore, DEFAULT_STORAGE_CAP_BYTES } = require("./lib/mediaStore");
 const { AnnouncementService } = require("./lib/announcementStore");
 const { createApiV1Router } = require("./lib/restRouter");
 const { validateTimeZone } = require("./lib/cron");
+const { normalizeApiTokens } = require("./lib/validation");
 
 let CoreLog;
 try {
@@ -33,10 +34,16 @@ module.exports = NodeHelper.create({
     this.runtimeConfig = {
       apiPort: 8791,
       apiHost: "0.0.0.0",
+      apiTokens: [],
+      logLevel: "info",
       timeZone: "Europe/Berlin",
       storageCapBytes: DEFAULT_STORAGE_CAP_BYTES
     };
     this.logger.info("node_helper_started");
+  },
+
+  getActiveApiTokens() {
+    return this.runtimeConfig.apiTokens;
   },
 
   stop() {
@@ -74,13 +81,16 @@ module.exports = NodeHelper.create({
         typeof clientConfig.apiHost === "string" && clientConfig.apiHost.trim()
           ? clientConfig.apiHost.trim()
           : "0.0.0.0";
+      const apiTokens = normalizeApiTokens(clientConfig.apiTokens);
+      const logLevel = typeof clientConfig.logLevel === "string" ? clientConfig.logLevel.trim() : "info";
+      this.logger.setLevel(logLevel);
       const timeZone = validateTimeZone(clientConfig.timeZone || "Europe/Berlin");
       const storageCapBytes =
         Number.isFinite(Number(clientConfig.storageCapBytes)) && Number(clientConfig.storageCapBytes) > 0
           ? Number(clientConfig.storageCapBytes)
           : DEFAULT_STORAGE_CAP_BYTES;
 
-      this.runtimeConfig = { apiPort, apiHost, timeZone, storageCapBytes };
+      this.runtimeConfig = { apiPort, apiHost, apiTokens, logLevel, timeZone, storageCapBytes };
 
       const dataDir = path.resolve(__dirname, "data");
       this.mediaStore = new MediaStore({
@@ -95,7 +105,7 @@ module.exports = NodeHelper.create({
         mediaStore: this.mediaStore,
         logger: this.logger,
         onPlaybackStart: (playback) => {
-          this.sendSocketNotification("MMM_ANNOUNCEMENTS_PLAY", {
+          this.sendSocketNotification("MMM_RESTANNOUNCEMENTS_PLAY", {
             playbackId: playback.playbackId,
             trigger: playback.trigger,
             startedAt: playback.startedAt,
@@ -150,7 +160,7 @@ module.exports = NodeHelper.create({
     } catch (err) {
       this.initPromise = null;
       this.logger.error("init_failed", { reason: err.message });
-      this.sendSocketNotification("MMM_ANNOUNCEMENTS_ERROR", { message: err.message });
+      this.sendSocketNotification("MMM_RESTANNOUNCEMENTS_ERROR", { message: err.message });
     }
   },
 
@@ -163,7 +173,7 @@ module.exports = NodeHelper.create({
     const apiRouter = createApiV1Router({
       service: this.service,
       mediaStore: this.mediaStore,
-      getToken: () => (process.env.ANNOUNCEMENT_API_TOKEN || "").trim(),
+      getTokens: () => this.getActiveApiTokens(),
       getPublicConfig: () => ({
         apiPort: this.runtimeConfig.apiPort,
         timeZone: this.runtimeConfig.timeZone
@@ -183,7 +193,7 @@ module.exports = NodeHelper.create({
         this.logger.info("api_server_listening", {
           host: this.runtimeConfig.apiHost,
           port: this.runtimeConfig.apiPort,
-          authConfigured: Boolean((process.env.ANNOUNCEMENT_API_TOKEN || "").trim())
+          authConfigured: this.getActiveApiTokens().length > 0
         });
         resolve();
       });
@@ -193,7 +203,7 @@ module.exports = NodeHelper.create({
   broadcastOverview(reason) {
     if (!this.service) return;
     const schedule = this.service.getSchedule(48);
-    this.sendSocketNotification("MMM_ANNOUNCEMENTS_STATE", {
+    this.sendSocketNotification("MMM_RESTANNOUNCEMENTS_STATE", {
       reason,
       apiBaseUrl: `http://127.0.0.1:${this.runtimeConfig.apiPort}/api/v1`,
       schedule,
@@ -202,15 +212,15 @@ module.exports = NodeHelper.create({
   },
 
   async socketNotificationReceived(notification, payload) {
-    if (notification === "MMM_ANNOUNCEMENTS_INIT") {
+    if (notification === "MMM_RESTANNOUNCEMENTS_INIT") {
       await this.initialize(payload || {});
       return;
     }
-    if (notification === "MMM_ANNOUNCEMENTS_REFRESH") {
+    if (notification === "MMM_RESTANNOUNCEMENTS_REFRESH") {
       this.broadcastOverview("refresh");
       return;
     }
-    if (notification === "MMM_ANNOUNCEMENTS_PLAYBACK_FINISHED" && payload) {
+    if (notification === "MMM_RESTANNOUNCEMENTS_PLAYBACK_FINISHED" && payload) {
       if (this.service) {
         await this.service.finishPlayback(payload.playbackId, payload.reason || "completed");
       }

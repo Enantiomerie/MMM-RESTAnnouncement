@@ -1,25 +1,37 @@
 /**
- * MagicMirror² config.js.template snippet for MMM-Announcements
+ * MagicMirror² config.js.template snippet for MMM-RESTAnnouncements
  *
- * Hinweis: Das API-Token gehört NICHT in diese Datei, sondern als
- * ANNOUNCEMENT_API_TOKEN in /home/pi/magicmirror.env (systemd EnvironmentFile=).
+ * Authentication (fail-closed):
+ * - Configure one or more Bearer tokens as a list in `apiTokens`.
+ * - If `apiTokens` is empty, all protected `/api/v1/*` endpoints return HTTP 401.
+ * - Never commit plaintext tokens to Git.
  */
 
 {
-  module: "MMM-Announcements",
+  module: "MMM-RESTAnnouncements",
   position: "top_left",
   config: {
-    // Dedizierter API-Port (getrennt von MagicMirror² :8080, niemals ins Internet öffnen)
+    // Dedicated API port (separate from MagicMirror² :8080; keep restricted to your LAN)
     apiPort: 8791,
     apiHost: "0.0.0.0",
 
-    // Zeitzone für Cron-Auswertung (nicht Pi-Systemzeit)
+    // List of allowed Bearer tokens (e.g., one token per automation client)
+    apiTokens: [
+      "replace-with-token-for-n8n",
+      "replace-with-token-for-homeassistant",
+      "replace-with-token-for-local-cli"
+    ],
+
+    // Timezone for Cron evaluation (independent of host system timezone)
     timeZone: "Europe/Berlin",
 
-    // Harter Medien-Speicherdeckel (Default 500 MB; HTTP 507 bei Erreichen, kein stilles Löschen)
+    // Log verbosity ("error" | "warn" | "info" | "debug")
+    logLevel: "info",
+
+    // Hard media storage cap (default 500 MB; returns HTTP 507 when full, never silently evicts)
     storageCapBytes: 500 * 1024 * 1024,
 
-    // Kompakte 1-Zeilen-CSS-Grid-Übersicht im Ruhezustand
+    // Compact 1-line CSS Grid overview when idle
     showOverview: true,
     overviewLimit: 6,
     overviewHorizonHours: 24,
@@ -27,8 +39,9 @@
     showSkipped: true,
     showDisabled: false,
 
-    // Vollbild-Overlay (nur Ebene 3, kein Background-Layer)
+    // Fullscreen overlay (Layer 3 only, no background layer)
     overlayBlur: true,
-    monochromeOverview: false
+    monochromeOverview: false,
+    animationSpeed: 250
   }
 },
