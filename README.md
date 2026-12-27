@@ -13,7 +13,7 @@ Designed for home-network automations such as **n8n**, Home Assistant, or Node-R
 
 ## Features
 
-- **Layer-3 Fullscreen Overlay (No Background Layer):** Displays active announcements on top of all other MagicMirror² modules with a high-contrast dark scrim (`rgba(0, 0, 0, 0.88)`) and optional backdrop blur, leaving no visual clutter from underlying modules.
+- **Fullscreen Overlay (No Background Layer):** Displays active announcements on top of all other MagicMirror² modules with a high-contrast dark scrim (`rgba(0, 0, 0, 0.88)`) and optional backdrop blur, leaving no visual clutter from underlying modules.
 - **Compact Circular Progress Ring & Repeat Counter:** Always-visible SVG progress ring showing elapsed/total clip time and a live iteration counter (`1/3 → 2/3 → 3/3`) when `repeatCount > 1`.
 - **Flicker-Free Multi-Repeat Playback (Variant A):** Repeat cycles (`repeatCount` + `repeatGapTime` in ms) reuse the exact same `<audio>` / `<video>` DOM element with zero DOM rebuild. The overlay stays active until all repeat cycles finish **and** the minimum `durationSec` has elapsed, backed by a server-side safety timeout.
 - **Compact 1-Line CSS Grid Overview:** When idle, renders a space-saving single-line list of upcoming, playing, completed, skipped, and optionally disabled announcements with FontAwesome status and media icons.
@@ -75,10 +75,6 @@ apiTokens: [
   "cli-0f1e2d3c4b5a69788796a5b4c3d2e1f0"
 ]
 ```
-
-> **Security Note:** Never commit plaintext tokens to Git. Keep `config/config.js` readable only by your MagicMirror² user (`chmod 600 ~/MagicMirror/config/config.js`).
-
-> **GitOps & Data Ownership:** Your repository owns code and `package-lock.json`. The module owns `data/` (`announcements.json`, `schedule.json`, `blobs/`), which is excluded via `.gitignore` and never overwritten on updates.
 
 ---
 
