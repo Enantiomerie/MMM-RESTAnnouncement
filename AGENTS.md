@@ -43,7 +43,7 @@ tests/
 6. **Strict Media Pipeline:**
    - Detect file types solely via magic bytes (`png`, `jpg`, `gif`, `webp`, `mp3`, `mp4`); reject unknown types with `415`.
    - Enforce `<= 10.0s` max duration for **both** MP3 and MP4 in pure Node (`lib/mediaParser.js`); reject longer files with `413`.
-   - Block forbidden media combinations with `400`: **`mp3 + mp4`** and **`image + mp4`**. Allowed: Text, Image, Text+Image, MP3, Text+MP3, Image+MP3, Text+Image+MP3, MP4, Text+MP4.
+   - Block forbidden media combinations with `400`: **`mp3 + mp4`** and **`image + mp4`** on timed fullscreen announcements; and **any image or video (`mp4`)** on persistent announcements (`displayMode: "line"` or persistent `displayMode: "fullscreen"`, which support Text or Text+MP3 only with `repeatCount` capped at `1..3` as arrival chime).
    - Store blobs content-addressed by SHA-256 in `data/blobs/` with path confinement. Enforce `storageCapBytes` (default 500 MB) strictly with `507` and **never** silently evict existing blobs.
 7. **GitOps Ownership & Atomic Persistence:**
    - Git owns code and `package-lock.json`; the running module owns `data/` (`announcements.json`, `schedule.json`, `blobs/`), which is `.gitignore`d.
@@ -52,9 +52,11 @@ tests/
    - Single-slot model: if the display slot is busy, due scheduled announcements are marked `skipped` and logged as `warn`. Same-minute collisions resolve deterministically by oldest `createdAt`.
    - **Variant A:** `durationSec` is the **minimum** display duration; playback finishes only when all `repeatCount` cycles (separated by `repeatGapTime` in milliseconds, default `500`) have completed **and** `durationSec` has elapsed, guarded by a server-side safety timeout.
    - Repeat cycles reuse the existing `<audio>` / `<video>` DOM element with **zero DOM rebuild** and update only the SVG circular progress ring and `1/N` repeat counter.
-9. **Display Rules (MagicMirror² DOM):**
-   - Active playback renders strictly in a **Layer-3 fullscreen overlay** (`#mmm-restann-overlay`, dark scrim `rgba(0,0,0,0.88)` + optional `overlayBlur`) with **no background layer**.
-   - Idle state renders the compact **1-line CSS Grid overview** (`MMM-RESTAnnouncements.njk`) without using `innerHTML` on user-controlled text (`textContent` / Nunjucks auto-escaping only).
+9. **Display Rules (MagicMirror² DOM — Single Config Block):**
+   - Timed `fullscreen` playback renders strictly in a **Layer-3 fullscreen overlay** (`#mmm-restann-overlay`, `z-index: 1000`, dark scrim `rgba(0,0,0,0.88)` + optional `overlayBlur`) with **no background layer**.
+   - Persistent `fullscreen` announcements (`displayMode: "fullscreen"` + `persistent: true` or `expiresAt`) render in `#mmm-restann-persistent-fullscreen` (`z-index: 950`, beneath timed Layer-3 so alarms still play cleanly on top) until `expiresAt` or `DELETE`.
+   - Persistent `line` announcements (`displayMode: "line"`, `position: "top" | "center" | "bottom"`) mount dynamically into MagicMirror²'s existing `.region.top.bar > .container`, `.region.middle.center > .container`, and `.region.bottom.bar > .container` using a **single `config.js` block**, stack vertically, consume **0 px** (removed from DOM) when empty, support optional `sender` and configurable ISO `expiresAt` at `0.25em` (1/4 font size) separated by a space, and play MP3 chimes (1–3×) via `MMM_RESTANNOUNCEMENTS_CHIME`.
+   - Idle state renders the compact **1-line CSS Grid overview** (`MMM-RESTAnnouncements.njk`) excluding persistent announcements to prevent duplicate display, without using `innerHTML` on user-controlled text (`textContent` / Nunjucks auto-escaping only).
 
 ## Commands & Verification
 

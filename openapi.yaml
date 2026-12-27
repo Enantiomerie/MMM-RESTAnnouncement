@@ -4,13 +4,19 @@ info:
   version: 1.0.0
   description: |
     Self-hosted MagicMirror² announcement playback API designed for n8n and home automation clients.
-    Supports single scheduled announcements (`scheduledAt`), optional cron series (`cron`),
-    instant playback (`POST /announcements/{id}/play`), content-addressed media uploads
-    (`png`, `jpg`, `gif`, `webp`, `mp3 <= 10s`, `mp4 <= 10s`), and seamless `repeatCount` looping.
+    Supports timed fullscreen announcements (`displayMode: "fullscreen"`, `persistent: false`) with
+    single schedules (`scheduledAt`), optional cron series (`cron`), instant playback, content-addressed
+    media (`png`, `jpg`, `gif`, `webp`, `mp3 <= 10s`, `mp4 <= 10s`), and seamless `repeatCount` looping.
+
+    Also supports persistent text / text+mp3 announcements in both `displayMode: "line"`
+    (stacked in `top`, `center`, or `bottom` via a single config block, zero space when empty)
+    and persistent `displayMode: "fullscreen"` (`persistent: true` or `expiresAt` set):
+    - Optional `sender`, `expiresAt` (ISO-8601), and `showExpiry` (ISO string at 1/4 font size).
+    - Only Text or Text+MP3 allowed (images and MP4 rejected with 400); MP3 plays 1–3× as arrival chime.
 
     Forbidden media combinations:
-    - Audio (`mp3`) + Video (`mp4`)
-    - Image (`png`/`jpg`/`gif`/`webp`) + Video (`mp4`)
+    - Timed fullscreen: Audio (`mp3`) + Video (`mp4`), Image + Video (`mp4`)
+    - Persistent (`line` or persistent `fullscreen`): Any image or video (`mp4`)
 servers:
   - url: /api/v1
     description: MMM-RESTAnnouncements v1 API
@@ -121,6 +127,7 @@ paths:
         Media type is detected strictly from magic bytes (`png`, `jpg`, `gif`, `webp`, `mp3`, `mp4`).
         Both `mp3` and `mp4` must be `<= 10` seconds (413 otherwise).
         `mp3+mp4` and `image+mp4` combinations are rejected with 400.
+        Persistent announcements (`displayMode: "line"` or persistent `fullscreen`) accept only `mp3` (image/mp4 rejected with 400).
         Hard storage cap returns 507 without evicting existing files.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -187,12 +194,14 @@ paths:
     parameters:
       - $ref: "#/components/parameters/AnnouncementId"
     post:
-      summary: Immediately play announcement (preempts any active playback)
+      summary: Trigger immediate playback (preempts timed fullscreen) or activate/chime a persistent announcement
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "202":
-          description: Playback started
+          description: Playback started or persistent announcement activated/chimed
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -283,6 +292,27 @@ components:
     CreateAnnouncementRequest:
       type: object
       properties:
+        displayMode:
+          type: string
+          enum: [fullscreen, line]
+          default: fullscreen
+          description: Display mode — "fullscreen" (Layer-3 overlay) or "line" (persistent stacked row in top/center/bottom).
+        persistent:
+          type: boolean
+          description: |
+            Always true for displayMode "line". For displayMode "fullscreen", defaults to false
+            unless true or expiresAt is set (persistent fullscreen overlays the entire screen until expiresAt or DELETE).
+        position:
+          type: string
+          enum: [top, center, bottom]
+          default: bottom
+          nullable: true
+          description: Target region when displayMode is "line" (top_bar, middle_center, bottom_bar). Must be omitted/null for "fullscreen".
+        sender:
+          type: string
+          maxLength: 80
+          nullable: true
+          description: Optional sender name displayed before the message (analog MMM-MailMessage).
         title:
           type: string
           maxLength: 120
@@ -298,18 +328,27 @@ components:
           type: string
           nullable: true
           description: Optional 5-field cron expression evaluated in configured MagicMirror² timezone.
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Optional ISO-8601 expiry timestamp for persistent announcements (null = stays visible until deleted).
+        showExpiry:
+          type: boolean
+          nullable: true
+          description: Optional per-announcement override to show/hide expiresAt (ISO string at 1/4 font size after the message). Null inherits config.showExpiry.
         durationSec:
           type: integer
           minimum: 1
           maximum: 3600
           default: 15
-          description: Minimum display duration in seconds (Variant A).
+          description: Minimum display duration in seconds (Variant A, timed fullscreen announcements).
         repeatCount:
           type: integer
           minimum: 1
           maximum: 10
           default: 1
-          description: Number of consecutive MP3/MP4 playback repetitions without DOM rebuild.
+          description: Number of consecutive MP3/MP4 playback repetitions (1–10 for timed fullscreen; 1–3 for persistent arrival chime).
         repeatGapTime:
           type: integer
           minimum: 0
@@ -322,6 +361,19 @@ components:
     PatchAnnouncementRequest:
       type: object
       properties:
+        displayMode:
+          type: string
+          enum: [fullscreen, line]
+        persistent:
+          type: boolean
+        position:
+          type: string
+          enum: [top, center, bottom]
+          nullable: true
+        sender:
+          type: string
+          maxLength: 80
+          nullable: true
         title:
           type: string
           nullable: true
@@ -334,6 +386,13 @@ components:
           nullable: true
         cron:
           type: string
+          nullable: true
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        showExpiry:
+          type: boolean
           nullable: true
         durationSec:
           type: integer

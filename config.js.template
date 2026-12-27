@@ -39,6 +39,9 @@
     showSkipped: true,
     showDisabled: false,
 
+    // Persistent "line" & persistent "fullscreen" announcements (single config block mounts line slots into top_bar/middle_center/bottom_bar)
+    showExpiry: false,
+
     // Fullscreen overlay (Layer 3 only, no background layer)
     overlayBlur: true,
     monochromeOverview: false,

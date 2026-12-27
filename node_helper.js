@@ -114,6 +114,15 @@ module.exports = NodeHelper.create({
             announcement: playback.announcement
           });
         },
+        onPersistentChime: (chime) => {
+          this.sendSocketNotification("MMM_RESTANNOUNCEMENTS_CHIME", {
+            playbackId: chime.playbackId,
+            trigger: chime.trigger,
+            startedAt: chime.startedAt,
+            apiBaseUrl: `http://127.0.0.1:${this.runtimeConfig.apiPort}/api/v1`,
+            announcement: chime.announcement
+          });
+        },
         onStateChange: (reason) => {
           this.broadcastOverview(reason);
         }
@@ -207,6 +216,7 @@ module.exports = NodeHelper.create({
       reason,
       apiBaseUrl: `http://127.0.0.1:${this.runtimeConfig.apiPort}/api/v1`,
       schedule,
+      activePersistent: schedule.activePersistent,
       announcements: this.service.listAnnouncements()
     });
   },

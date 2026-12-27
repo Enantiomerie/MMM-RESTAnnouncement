@@ -9,7 +9,7 @@ Module.register("MMM-RESTAnnouncements", {
     apiHost: "0.0.0.0",
     // List of allowed Bearer tokens for /api/v1/* (fail-closed HTTP 401 when empty)
     apiTokens: [],
-    // Optional backend log level ("info" | "debug")
+    // Optional backend log level ("error" | "warn" | "info" | "debug")
     logLevel: "info",
     // Timezone used for Cron evaluation (never falls back blindly to Pi system clock)
     timeZone: "Europe/Berlin",
@@ -24,6 +24,16 @@ Module.register("MMM-RESTAnnouncements", {
     showSkipped: true,
     showDisabled: false,
 
+    // Persistent line & persistent fullscreen display options
+    // Default visibility for ISO expiresAt (1/4 font size after message); overridable per announcement
+    showExpiry: false,
+    // Existing MagicMirror² DOM region containers used for displayMode: "line" (single config block)
+    lineRegionSelectors: {
+      top: ".region.top.bar > .container",
+      center: ".region.middle.center > .container",
+      bottom: ".region.bottom.bar > .container"
+    },
+
     // Fullscreen Overlay (Layer 3 only — no background layer)
     overlayBlur: true,
     monochromeOverview: false,
@@ -37,15 +47,26 @@ Module.register("MMM-RESTAnnouncements", {
     this.suspended = false;
     this.schedule = null;
     this.announcements = [];
+    this.activePersistent = {
+      line: { top: [], center: [], bottom: [] },
+      fullscreen: []
+    };
     this.apiBaseUrl = `http://127.0.0.1:${this.config.apiPort}/api/v1`;
 
     // Active Layer-3 fullscreen playback handles (never rebuilt on repeatCount iterations)
     this.overlayRoot = null;
+    this.persistentFullscreenRoot = null;
+    this.lineSlotElements = {};
     this.activePlayback = null;
     this.minDurationTimer = null;
     this.repeatGapTimer = null;
     this.textProgressRaf = null;
     this.activeMediaEl = null;
+
+    // Dedicated background MP3 chime handles for persistent line/fullscreen notifications (max 3×)
+    this.chimeAudioEl = null;
+    this.chimeGapTimer = null;
+    this.activeChimeToken = null;
 
     this.sendSocketNotification("MMM_RESTANNOUNCEMENTS_INIT", {
       apiPort: this.config.apiPort,
@@ -99,11 +120,14 @@ Module.register("MMM-RESTAnnouncements", {
     const history = Array.isArray(this.schedule.recentHistory) ? this.schedule.recentHistory : [];
 
     for (const entry of upcoming) {
+      // Hide persistent announcements from the 1-line overview so they do not appear twice on the mirror
+      if (entry.persistent || entry.displayMode === "line") continue;
       if (entry.status === "disabled" && !this.config.showDisabled) continue;
       rows.push(this.formatOverviewRow(entry));
     }
 
     for (const hist of history) {
+      if (hist.persistent || hist.displayMode === "line") continue;
       if (hist.status === "played" && !this.config.showCompleted) continue;
       if (hist.status === "skipped" && !this.config.showSkipped) continue;
       rows.push(
@@ -171,14 +195,25 @@ Module.register("MMM-RESTAnnouncements", {
     return `${mins}:${String(secs).padStart(2, "0")}`;
   },
 
+  shouldShowExpiry(announcement) {
+    if (!announcement || !announcement.expiresAt) return false;
+    if (typeof announcement.showExpiry === "boolean") {
+      return announcement.showExpiry;
+    }
+    return Boolean(this.config.showExpiry);
+  },
+
   suspend() {
     this.suspended = true;
     this.teardownActiveOverlay(false);
+    this.teardownChimeAudio();
+    this.renderPersistentViews();
     Log.info(`[${this.name}] Suspended.`);
   },
 
   resume() {
     this.suspended = false;
+    this.renderPersistentViews();
     this.sendSocketNotification("MMM_RESTANNOUNCEMENTS_REFRESH");
     Log.info(`[${this.name}] Resumed.`);
   },
@@ -189,10 +224,16 @@ Module.register("MMM-RESTAnnouncements", {
       this.errorMessage = null;
       this.schedule = payload.schedule || null;
       this.announcements = Array.isArray(payload.announcements) ? payload.announcements : [];
+      this.activePersistent = payload.activePersistent ||
+        payload.schedule?.activePersistent || {
+          line: { top: [], center: [], bottom: [] },
+          fullscreen: []
+        };
       if (payload.apiBaseUrl) {
         this.apiBaseUrl = payload.apiBaseUrl;
       }
       this.updateDom(this.config.animationSpeed);
+      this.renderPersistentViews();
       return;
     }
 
@@ -205,10 +246,274 @@ Module.register("MMM-RESTAnnouncements", {
       return;
     }
 
+    if (notification === "MMM_RESTANNOUNCEMENTS_CHIME" && payload && payload.announcement) {
+      if (this.suspended) return;
+      if (payload.apiBaseUrl) {
+        this.apiBaseUrl = payload.apiBaseUrl;
+      }
+      this.playPersistentChime(payload);
+      return;
+    }
+
     if (notification === "MMM_RESTANNOUNCEMENTS_ERROR" && payload) {
       this.loaded = true;
       this.errorMessage = payload.message || "Error";
       this.updateDom(this.config.animationSpeed);
+    }
+  },
+
+  /**
+   * Renders both:
+   * - Persistent "line" announcements dynamically mounted into MagicMirror²'s top_bar, middle_center, bottom_bar
+   *   (zero DOM footprint when a position has no active items).
+   * - Persistent "fullscreen" announcements on a full-screen layer beneath timed Layer-3 announcements.
+   */
+  renderPersistentViews() {
+    this.renderPersistentLineSlots();
+    this.renderPersistentFullscreenLayer();
+  },
+
+  renderPersistentLineSlots() {
+    const positions = ["top", "center", "bottom"];
+    const selectors = this.config.lineRegionSelectors || {};
+    const lineGroups = this.activePersistent?.line || {};
+
+    for (const pos of positions) {
+      const items = !this.suspended && Array.isArray(lineGroups[pos]) ? lineGroups[pos] : [];
+      const slotId = `mmm-restann-line-slot-${pos}`;
+      let slotEl = this.lineSlotElements[pos] || document.getElementById(slotId);
+
+      // Empty position consumes zero space (remove slot completely from DOM)
+      if (items.length === 0) {
+        if (slotEl && slotEl.parentNode) {
+          slotEl.remove();
+        }
+        delete this.lineSlotElements[pos];
+        continue;
+      }
+
+      const selector =
+        selectors[pos] ||
+        (pos === "top"
+          ? ".region.top.bar > .container"
+          : pos === "center"
+            ? ".region.middle.center > .container"
+            : ".region.bottom.bar > .container");
+      const regionContainer = document.querySelector(selector);
+      if (!regionContainer) {
+        Log.warn(`[${this.name}] MagicMirror region container not found for line position '${pos}' (${selector})`);
+        continue;
+      }
+
+      if (!slotEl) {
+        slotEl = document.createElement("div");
+        slotEl.id = slotId;
+        slotEl.className = `mmm-restann-line-slot mmm-restann-line-pos-${pos}`;
+        slotEl.setAttribute("role", "region");
+        slotEl.setAttribute("aria-live", "polite");
+      }
+
+      if (slotEl.parentNode !== regionContainer) {
+        regionContainer.appendChild(slotEl);
+      }
+
+      slotEl.replaceChildren();
+      for (const ann of items) {
+        slotEl.appendChild(this.createPersistentLineItem(ann));
+      }
+
+      this.lineSlotElements[pos] = slotEl;
+    }
+  },
+
+  createPersistentLineItem(ann) {
+    const row = document.createElement("div");
+    row.className = "mmm-restann-line-item";
+
+    if (ann.sender) {
+      const senderEl = document.createElement("span");
+      senderEl.className = "mmm-restann-line-sender";
+      senderEl.textContent = `${ann.sender}:`;
+      row.appendChild(senderEl);
+      row.appendChild(document.createTextNode(" "));
+    }
+
+    const bodyText =
+      ann.title && ann.text
+        ? `${ann.title} — ${ann.text}`
+        : ann.text || ann.title || this.translate("UNTITLED");
+
+    const msgEl = document.createElement("span");
+    msgEl.className = "mmm-restann-line-message";
+    msgEl.textContent = bodyText;
+    row.appendChild(msgEl);
+
+    if (this.shouldShowExpiry(ann)) {
+      row.appendChild(document.createTextNode(" "));
+      const expEl = document.createElement("span");
+      expEl.className = "mmm-restann-expiry";
+      expEl.textContent = ann.expiresAt;
+      row.appendChild(expEl);
+    }
+
+    return row;
+  },
+
+  ensurePersistentFullscreenRoot() {
+    if (this.persistentFullscreenRoot && document.body.contains(this.persistentFullscreenRoot)) {
+      return this.persistentFullscreenRoot;
+    }
+    const existing = document.getElementById("mmm-restann-persistent-fullscreen");
+    if (existing) {
+      this.persistentFullscreenRoot = existing;
+      return existing;
+    }
+    const root = document.createElement("div");
+    root.id = "mmm-restann-persistent-fullscreen";
+    root.className = "mmm-restann-persistent-fullscreen";
+    root.setAttribute("role", "region");
+    root.setAttribute("aria-live", "polite");
+    document.body.appendChild(root);
+    this.persistentFullscreenRoot = root;
+    return root;
+  },
+
+  renderPersistentFullscreenLayer() {
+    const items =
+      !this.suspended && Array.isArray(this.activePersistent?.fullscreen)
+        ? this.activePersistent.fullscreen
+        : [];
+
+    if (items.length === 0) {
+      if (this.persistentFullscreenRoot) {
+        this.persistentFullscreenRoot.classList.remove("mmm-restann-visible");
+        this.persistentFullscreenRoot.replaceChildren();
+      }
+      return;
+    }
+
+    const root = this.ensurePersistentFullscreenRoot();
+    root.classList.toggle("mmm-restann-overlay-blur", Boolean(this.config.overlayBlur));
+    root.replaceChildren();
+
+    const stage = document.createElement("div");
+    stage.className = "mmm-restann-persistent-stage";
+
+    for (const ann of items) {
+      const card = document.createElement("div");
+      card.className = "mmm-restann-persistent-item";
+
+      if (ann.sender) {
+        const senderEl = document.createElement("div");
+        senderEl.className = "mmm-restann-persistent-sender";
+        senderEl.textContent = ann.sender;
+        card.appendChild(senderEl);
+      }
+
+      const showExp = this.shouldShowExpiry(ann);
+
+      if (ann.title) {
+        const titleEl = document.createElement("div");
+        titleEl.className = "mmm-restann-overlay-title";
+        titleEl.textContent = ann.title;
+        if (!ann.text && showExp) {
+          titleEl.appendChild(document.createTextNode(" "));
+          const expEl = document.createElement("span");
+          expEl.className = "mmm-restann-expiry";
+          expEl.textContent = ann.expiresAt;
+          titleEl.appendChild(expEl);
+        }
+        card.appendChild(titleEl);
+      }
+
+      if (ann.text) {
+        const textEl = document.createElement("div");
+        textEl.className = "mmm-restann-overlay-text";
+        textEl.textContent = ann.text;
+        if (showExp) {
+          textEl.appendChild(document.createTextNode(" "));
+          const expEl = document.createElement("span");
+          expEl.className = "mmm-restann-expiry";
+          expEl.textContent = ann.expiresAt;
+          textEl.appendChild(expEl);
+        }
+        card.appendChild(textEl);
+      }
+
+      stage.appendChild(card);
+    }
+
+    root.appendChild(stage);
+    root.classList.add("mmm-restann-visible");
+  },
+
+  /**
+   * Plays an MP3 arrival chime (1–3× with repeatGapTime ms) for persistent line or fullscreen announcements
+   * without opening the timed Layer-3 progress overlay.
+   */
+  playPersistentChime(payload) {
+    this.teardownChimeAudio();
+
+    const ann = payload.announcement;
+    const audioMedia = (Array.isArray(ann.media) ? ann.media : []).find((m) => m.kind === "audio");
+    if (!audioMedia) return;
+
+    const repeatCount = Math.min(3, Math.max(1, Number(ann.repeatCount) || 1));
+    const repeatGapTime = Math.max(0, Number(ann.repeatGapTime ?? 500));
+    const audioUrl = `${this.apiBaseUrl}/announcements/${encodeURIComponent(ann.id)}/media/${encodeURIComponent(audioMedia.sha256)}`;
+
+    const token = Symbol("chime");
+    this.activeChimeToken = token;
+
+    const audioEl = document.createElement("audio");
+    audioEl.src = audioUrl;
+    audioEl.controls = false;
+    this.chimeAudioEl = audioEl;
+
+    let currentIteration = 1;
+    audioEl.addEventListener("ended", () => {
+      if (this.activeChimeToken !== token) return;
+      if (currentIteration < repeatCount) {
+        this.chimeGapTimer = window.setTimeout(() => {
+          if (this.activeChimeToken !== token) return;
+          currentIteration += 1;
+          audioEl.currentTime = 0;
+          audioEl.play().catch((err) => {
+            Log.error(`[${this.name}] Persistent chime repeat failed: ${err.message}`);
+            this.teardownChimeAudio();
+          });
+        }, repeatGapTime);
+      } else {
+        this.teardownChimeAudio();
+      }
+    });
+
+    audioEl.addEventListener("error", () => {
+      Log.error(`[${this.name}] Persistent chime audio error for announcement ${ann.id}`);
+      this.teardownChimeAudio();
+    });
+
+    audioEl.play().catch((err) => {
+      Log.error(`[${this.name}] Persistent chime autoplay failed: ${err.message}`);
+      this.teardownChimeAudio();
+    });
+  },
+
+  teardownChimeAudio() {
+    this.activeChimeToken = null;
+    if (this.chimeGapTimer) {
+      clearTimeout(this.chimeGapTimer);
+      this.chimeGapTimer = null;
+    }
+    if (this.chimeAudioEl) {
+      try {
+        this.chimeAudioEl.pause();
+        this.chimeAudioEl.removeAttribute("src");
+        this.chimeAudioEl.load();
+      } catch {
+        // Ignore chime teardown errors
+      }
+      this.chimeAudioEl = null;
     }
   },
 
@@ -232,7 +537,7 @@ Module.register("MMM-RESTAnnouncements", {
   },
 
   /**
-   * Renders the Layer-3 fullscreen announcement ONCE.
+   * Renders the Layer-3 timed fullscreen announcement ONCE.
    * Repeat cycles (repeatCount + repeatGapTime ms) reuse the exact same DOM
    * and only update the SVG progress ring stroke-dashoffset + counter text.
    */
@@ -445,6 +750,12 @@ Module.register("MMM-RESTAnnouncements", {
     const wrap = document.createElement("div");
     wrap.className = compact ? "mmm-restann-text-block mmm-restann-text-compact" : "mmm-restann-text-block";
 
+    if (ann.sender) {
+      const s = document.createElement("div");
+      s.className = "mmm-restann-persistent-sender";
+      s.textContent = ann.sender;
+      wrap.appendChild(s);
+    }
     if (ann.title) {
       const h = document.createElement("div");
       h.className = "mmm-restann-overlay-title";

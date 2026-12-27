@@ -13,12 +13,14 @@ Designed for home-network automations such as **n8n**, Home Assistant, or Node-R
 
 ## Features
 
-- **Fullscreen Overlay (No Background Layer):** Displays active announcements on top of all other MagicMirror² modules with a high-contrast dark scrim (`rgba(0, 0, 0, 0.88)`) and optional backdrop blur, leaving no visual clutter from underlying modules.
-- **Compact Circular Progress Ring & Repeat Counter:** Always-visible SVG progress ring showing elapsed/total clip time and a live iteration counter (`1/3 → 2/3 → 3/3`) when `repeatCount > 1`.
-- **Flicker-Free Multi-Repeat Playback (Variant A):** Repeat cycles (`repeatCount` + `repeatGapTime` in ms) reuse the exact same `<audio>` / `<video>` DOM element with zero DOM rebuild. The overlay stays active until all repeat cycles finish **and** the minimum `durationSec` has elapsed, backed by a server-side safety timeout.
-- **Compact 1-Line CSS Grid Overview:** When idle, renders a space-saving single-line list of upcoming, playing, completed, skipped, and optionally disabled announcements with FontAwesome status and media icons.
+- **Two Display Modes (`fullscreen` & `line`):**
+  - **`fullscreen` (Timed or Persistent):** Displays timed multimedia announcements on top of all MagicMirror² modules (Layer-3 dark scrim `rgba(0, 0, 0, 0.88)` + optional backdrop blur, zero background clutter) **or** persistent Text / Text+MP3 announcements (`persistent: true` or `expiresAt` set) that keep covering the entire screen until expiry or deletion.
+  - **`line` (Persistent Stacked Banner — Single Config Block):** Replaces `MMM-MailMessage` without extra `config.js` blocks. Dynamically mounts stacked text rows directly into MagicMirror²'s existing `top_bar`, `middle_center`, or `bottom_bar` regions (`position: "top" | "center" | "bottom"`), consumes **zero space** when empty, supports an optional `sender`, optional ISO `expiresAt` rendered at **1/4 font size** (`0.25em`) after the message separated by a space, and is automatically hidden from the 1-line overview to prevent duplicate display.
+- **Compact Circular Progress Ring & Repeat Counter:** Always-visible SVG progress ring on timed fullscreen announcements showing elapsed/total clip time and a live iteration counter (`1/3 → 2/3 → 3/3`) when `repeatCount > 1`.
+- **Flicker-Free Multi-Repeat Playback (Variant A) & Persistent MP3 Arrival Chimes:** Timed repeat cycles (`1–10×`) reuse the same `<audio>` / `<video>` element with zero DOM rebuild. Persistent `line` and persistent `fullscreen` announcements allow Text or Text+MP3 only, playing the MP3 **1–3×** as an arrival chime without hiding the message afterwards.
+- **Compact 1-Line CSS Grid Overview:** When idle, renders a space-saving single-line list of upcoming, playing, completed, skipped, and optionally disabled timed announcements with FontAwesome status and media icons (persistent announcements are automatically excluded).
 - **Single Scheduled Events & Optional Cron Series:** Supports one-off ISO-8601 `scheduledAt` announcements (ideal for daily n8n rule generation) as well as 5-field `cron` expressions evaluated in the configured MagicMirror² timezone.
-- **Strict Pure-Node Media Pipeline:** Validates files strictly by **magic bytes** (`png`, `jpg`, `gif`, `webp`, `mp3`, `mp4`), enforces a **≤ 10 second** duration ceiling on both MP3 and MP4 (`413`), blocks forbidden combinations (`mp3 + mp4` and `image + mp4`, `400`), deduplicates blobs by **SHA-256**, enforces a hard storage cap (`507`, zero silent eviction), and runs boot + monthly garbage collection.
+- **Strict Pure-Node Media Pipeline:** Validates files strictly by **magic bytes** (`png`, `jpg`, `gif`, `webp`, `mp3`, `mp4`), enforces a **≤ 10 second** duration ceiling on both MP3 and MP4 (`413`), blocks forbidden combinations (`mp3 + mp4`, `image + mp4`, and any image/video on persistent announcements, `400`), deduplicates blobs by **SHA-256**, enforces a hard storage cap (`507`, zero silent eviction), and runs boot + monthly garbage collection.
 - **Production-Ready REST API (`/api/v1`):** Dedicated HTTP port (`8791`), Fail-Closed Bearer authentication configured via `config.apiTokens` (list of tokens verified via `crypto.timingSafeEqual`), `Idempotency-Key` support on all `POST` endpoints, RFC 9457 `application/problem+json` error responses, and offline **Swagger UI** at `/api/v1/docs` (bundled locally via `swagger-ui-dist`, zero CDN).
 
 ---
@@ -38,6 +40,7 @@ Designed for home-network automations such as **n8n**, Home Assistant, or Node-R
 | **Text + MP4** (≤ 10 s) | Allowed | Compact header text above video playback + circular progress ring |
 | **MP3 + MP4** | **Blocked (`400`)** | Rejected on media upload |
 | **Image + MP4** | **Blocked (`400`)** | Rejected on media upload |
+| **Persistent (`line` or persistent `fullscreen`)** | **Text / Text+MP3 only** | Stays visible until `expiresAt` or `DELETE` (survives restarts); MP3 plays 1–3× as arrival chime; images and MP4 rejected with `400` |
 
 ---
 
@@ -75,6 +78,10 @@ apiTokens: [
   "cli-0f1e2d3c4b5a69788796a5b4c3d2e1f0"
 ]
 ```
+
+> **Security Note:** Never commit plaintext tokens to Git. Keep `config/config.js` readable only by your MagicMirror² user (`chmod 600 ~/MagicMirror/config/config.js`).
+
+> **GitOps & Data Ownership:** Your repository owns code and `package-lock.json`. The module owns `data/` (`announcements.json`, `schedule.json`, `blobs/`), which is excluded via `.gitignore` and never overwritten on updates.
 
 ---
 
@@ -118,6 +125,9 @@ Add the following entry to the `modules` array in `~/MagicMirror/config/config.j
     showSkipped: true,
     showDisabled: false,
 
+    // Persistent "line" & persistent "fullscreen" announcements (single config block)
+    showExpiry: false,
+
     // Fullscreen overlay (Layer 3 only)
     overlayBlur: true,
     monochromeOverview: false,
@@ -136,12 +146,14 @@ Add the following entry to the `modules` array in `~/MagicMirror/config/config.j
 | `timeZone` | `string` | `"Europe/Berlin"` | IANA timezone used for `cron` evaluation and overview time formatting. |
 | `logLevel` | `string` | `"info"` | Log verbosity for `node_helper` (`"error"`, `"warn"`, `"info"`, or `"debug"`). |
 | `storageCapBytes` | `number` | `524288000` (500 MB) | Hard disk quota for `data/blobs/`. Uploads exceeding the cap return `HTTP 507` with zero silent eviction. |
-| `showOverview` | `boolean` | `true` | Shows or hides the compact 1-line CSS Grid list in the configured MagicMirror² region when idle. |
+| `showOverview` | `boolean` | `true` | Shows or hides the compact 1-line CSS Grid list of timed announcements when idle (persistent announcements are automatically excluded). |
 | `overviewLimit` | `number` | `6` | Maximum number of rows rendered in the overview list. |
 | `overviewHorizonHours` | `number` | `24` | Lookahead/lookback window (in hours) for upcoming and recent announcements in the overview. |
 | `showCompleted` | `boolean` | `true` | Includes recently `played` announcements (dimmed, checkmark icon) in the overview. |
 | `showSkipped` | `boolean` | `true` | Includes `skipped` announcements (minute collision or busy slot) in the overview. |
 | `showDisabled` | `boolean` | `false` | Includes paused announcements (`enabled: false`, eye-slash icon) in the overview. |
+| `showExpiry` | `boolean` | `false` | Default visibility of the ISO `expiresAt` string (at 1/4 font size after the message, separated by a space) on persistent `line` and persistent `fullscreen` announcements. Overridable per announcement via `showExpiry`. |
+| `lineRegionSelectors` | `object` | `{ top: ".region.top.bar > .container", center: ".region.middle.center > .container", bottom: ".region.bottom.bar > .container" }` | Target MagicMirror² DOM containers used when dynamically mounting `displayMode: "line"` slots (zero space when empty). |
 | `overlayBlur` | `boolean` | `true` | Applies a subtle CSS backdrop blur behind the Layer-3 dark scrim (`rgba(0,0,0,0.88)`). |
 | `monochromeOverview` | `boolean` | `false` | Renders overview status icons strictly in monochrome white/grey for classic mirror styling. |
 | `animationSpeed` | `number` | `250` | DOM update transition speed (in milliseconds) for the overview region. |
@@ -219,6 +231,41 @@ curl -X POST "http://magicmirror.local:8791/api/v1/announcements/${ANNOUNCEMENT_
 ```bash
 curl -X POST "http://magicmirror.local:8791/api/v1/announcements/${ANNOUNCEMENT_ID}/play" \
   -H "Authorization: Bearer <YOUR_API_TOKEN>"
+```
+
+### 4. Create a Persistent Line Announcement (MMM-MailMessage Replacement)
+
+```bash
+curl -X POST http://magicmirror.local:8791/api/v1/announcements \
+  -H "Authorization: Bearer <YOUR_API_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "displayMode": "line",
+    "position": "bottom",
+    "sender": "Mama",
+    "text": "Bitte den gelben Sack vor 20 Uhr rausstellen.",
+    "expiresAt": "2026-12-27T20:00:00+01:00",
+    "showExpiry": true,
+    "repeatCount": 2
+  }'
+```
+
+### 5. Create a Persistent Fullscreen Notice (Full-Screen Overlay Until Expiry)
+
+```bash
+curl -X POST http://magicmirror.local:8791/api/v1/announcements \
+  -H "Authorization: Bearer <YOUR_API_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "displayMode": "fullscreen",
+    "persistent": true,
+    "sender": "Haustechnik",
+    "title": "Wasser abgestellt",
+    "text": "Kaltwasser heute bis 16:00 Uhr abgestellt.",
+    "expiresAt": "2026-12-27T16:00:00+01:00",
+    "showExpiry": true,
+    "repeatCount": 3
+  }'
 ```
 
 ---

@@ -365,6 +365,7 @@ test("enforces socket notification parity between MMM-RESTAnnouncements.js and n
     Array.from(new Set(src.match(/MMM_RESTANNOUNCEMENTS_[A-Z_]+/g) || [])).sort();
 
   const expected = [
+    "MMM_RESTANNOUNCEMENTS_CHIME",
     "MMM_RESTANNOUNCEMENTS_ERROR",
     "MMM_RESTANNOUNCEMENTS_INIT",
     "MMM_RESTANNOUNCEMENTS_PLAY",
@@ -504,4 +505,206 @@ test("enforces list-only config.apiTokens auth (3 tokens), fail-closed 401, logg
     service.stop();
     await fs.promises.rm(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("supports persistent line and persistent fullscreen modes (Text & Text+MP3 max 3x, stacking, expiry, chimes, restart persistence)", async () => {
+  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "mmm-restann-persist-"));
+  let currentNow = Date.parse("2026-12-27T10:00:00.000Z");
+
+  const mediaStore = new MediaStore({ dataDir: tmpDir });
+  const chimedIds = [];
+  const playedIds = [];
+  const service = new AnnouncementService({
+    dataDir: tmpDir,
+    timeZone: "UTC",
+    mediaStore,
+    nowProvider: () => currentNow,
+    onPlaybackStart: (pb) => playedIds.push(pb.announcementId),
+    onPersistentChime: (chime) => chimedIds.push(chime.announcement.id)
+  });
+  await service.init();
+
+  // 1) Validation checks for line & persistent fullscreen
+  await assert.rejects(
+    () => service.createAnnouncement({ displayMode: "invalid", text: "Hi" }),
+    (err) => err.status === 400
+  );
+  await assert.rejects(
+    () => service.createAnnouncement({ displayMode: "line", persistent: false, text: "Hi" }),
+    (err) => err.status === 400
+  );
+  await assert.rejects(
+    () => service.createAnnouncement({ displayMode: "line", position: "left", text: "Hi" }),
+    (err) => err.status === 400
+  );
+  await assert.rejects(
+    () => service.createAnnouncement({ displayMode: "fullscreen", position: "top", text: "Hi" }),
+    (err) => err.status === 400
+  );
+  await assert.rejects(
+    () => service.createAnnouncement({ displayMode: "line", text: "Too many chimes", repeatCount: 4 }),
+    (err) => err.status === 400
+  );
+  await assert.rejects(
+    () =>
+      service.createAnnouncement({
+        displayMode: "fullscreen",
+        persistent: true,
+        text: "Too many chimes fullscreen",
+        repeatCount: 4
+      }),
+    (err) => err.status === 400
+  );
+  await assert.rejects(
+    () => service.createAnnouncement({ displayMode: "line" }),
+    (err) => err.status === 400
+  );
+
+  // 2) Create two stacked "line" announcements at bottom + one at top
+  const lineA = await service.createAnnouncement({
+    displayMode: "line",
+    position: "bottom",
+    sender: "Mama",
+    text: "Gelben Sack rausstellen",
+    expiresAt: "2026-12-27T11:00:00.000Z",
+    showExpiry: true,
+    repeatCount: 2
+  });
+  assert.equal(lineA.persistent, true);
+  assert.equal(lineA.persistentActive, true);
+  assert.equal(lineA.position, "bottom");
+  assert.equal(lineA.sender, "Mama");
+  assert.equal(lineA.showExpiry, true);
+
+  currentNow += 1000;
+  const lineB = await service.createAnnouncement({
+    displayMode: "line",
+    position: "bottom",
+    text: "Paket liegt beim Nachbarn"
+  });
+  assert.equal(lineB.persistentActive, true);
+  assert.equal(lineB.expiresAt, null);
+
+  // Attach MP3 allowed on line, Image & MP4 rejected with 400
+  await service.attachMedia(lineA.id, buildSyntheticMp3(60), "chime.mp3");
+  await assert.rejects(
+    () => service.attachMedia(lineA.id, buildMinimalPng(), "pic.png"),
+    (err) => err.status === 400
+  );
+  await assert.rejects(
+    () => service.attachMedia(lineB.id, buildSyntheticMp4(4), "vid.mp4"),
+    (err) => err.status === 400
+  );
+
+  // 3) Create persistent "fullscreen" announcement (triggered automatically via expiresAt)
+  const fsPersist = await service.createAnnouncement({
+    displayMode: "fullscreen",
+    sender: "Haustechnik",
+    title: "Wasser abgestellt",
+    text: "Kaltwasser bis 12 Uhr abgestellt.",
+    expiresAt: "2026-12-27T12:00:00.000Z",
+    showExpiry: true,
+    repeatCount: 3
+  });
+  assert.equal(fsPersist.displayMode, "fullscreen");
+  assert.equal(fsPersist.persistent, true);
+  assert.equal(fsPersist.persistentActive, true);
+  assert.equal(fsPersist.position, null);
+
+  // Persistent fullscreen also allows MP3 and rejects Image/MP4
+  await service.attachMedia(fsPersist.id, buildSyntheticMp3(60), "ding.mp3");
+  await assert.rejects(
+    () => service.attachMedia(fsPersist.id, buildMinimalPng(), "pic.png"),
+    (err) => err.status === 400
+  );
+
+  // Active persistent snapshot stacks both bottom lines, leaves top/center empty, and includes fullscreen
+  const snap1 = service.getActivePersistentSnapshot(currentNow);
+  assert.deepEqual(
+    snap1.line.bottom.map((a) => a.id),
+    [lineA.id, lineB.id]
+  );
+  assert.equal(snap1.line.top.length, 0);
+  assert.equal(snap1.line.center.length, 0);
+  assert.deepEqual(
+    snap1.fullscreen.map((a) => a.id),
+    [fsPersist.id]
+  );
+
+  // 4) Triggering /play on persistent line & fullscreen fires chimes without occupying timed playback slot
+  const playLineRes = await service.playNow(lineA.id);
+  assert.equal(playLineRes.playback.persistent, true);
+  assert.equal(playLineRes.playback.chiming, true);
+  assert.equal(service.activePlayback, null);
+  assert.deepEqual(chimedIds, [lineA.id]);
+
+  // Scheduled persistent line + timed fullscreen in same minute -> neither blocks the other
+  const schedLine = await service.createAnnouncement({
+    displayMode: "line",
+    position: "top",
+    text: "Geplante Zeile",
+    scheduledAt: "2026-12-27T10:05:00.000Z",
+    expiresAt: "2026-12-27T10:30:00.000Z",
+    repeatCount: 1
+  });
+  await service.attachMedia(schedLine.id, buildSyntheticMp3(50), "bell.mp3");
+
+  const timedAlarm = await service.createAnnouncement({
+    displayMode: "fullscreen",
+    title: "Timed Alarm",
+    scheduledAt: "2026-12-27T10:05:00.000Z",
+    durationSec: 10
+  });
+
+  currentNow = Date.parse("2026-12-27T10:05:02.000Z");
+  await service.evaluateDueMinute(currentNow);
+  assert.deepEqual(playedIds, [timedAlarm.id]);
+  assert.deepEqual(chimedIds, [lineA.id, schedLine.id]);
+  assert.equal(service.getActivePersistentSnapshot(currentNow).line.top.length, 1);
+
+  // 5) Expiration sweep removes expired persistent announcements cleanly
+  currentNow = Date.parse("2026-12-27T11:00:01.000Z");
+  const expiredCount = await service.evaluatePersistentExpirations(currentNow);
+  assert.equal(expiredCount, 2); // schedLine (10:30) and lineA (11:00)
+  const snapAfterExp = service.getActivePersistentSnapshot(currentNow);
+  assert.equal(snapAfterExp.line.top.length, 0);
+  assert.deepEqual(
+    snapAfterExp.line.bottom.map((a) => a.id),
+    [lineB.id]
+  );
+  assert.equal(snapAfterExp.fullscreen.length, 1);
+
+  // Cannot /play an already expired persistent announcement
+  await assert.rejects(() => service.playNow(lineA.id), (err) => err.status === 400);
+
+  // 6) Restart persistence: reload service from disk -> lineB and fsPersist remain active
+  service.stop();
+  const reloadedService = new AnnouncementService({
+    dataDir: tmpDir,
+    timeZone: "UTC",
+    mediaStore: new MediaStore({ dataDir: tmpDir }),
+    nowProvider: () => currentNow
+  });
+  await reloadedService.init();
+  const snapReloaded = reloadedService.getActivePersistentSnapshot(currentNow);
+  assert.deepEqual(
+    snapReloaded.line.bottom.map((a) => a.id),
+    [lineB.id]
+  );
+  assert.deepEqual(
+    snapReloaded.fullscreen.map((a) => a.id),
+    [fsPersist.id]
+  );
+  reloadedService.stop();
+
+  // 7) Verify frontend CSS/JS invariants for 1/4 font-size ISO expiry, Option B region selectors, and overview exclusion
+  const moduleJs = fs.readFileSync(path.join(ROOT_DIR, "MMM-RESTAnnouncements.js"), "utf8");
+  const moduleCss = fs.readFileSync(path.join(ROOT_DIR, "MMM-RESTAnnouncements.css"), "utf8");
+  assert.match(moduleJs, /\.region\.top\.bar > \.container/);
+  assert.match(moduleJs, /\.region\.middle\.center > \.container/);
+  assert.match(moduleJs, /\.region\.bottom\.bar > \.container/);
+  assert.match(moduleJs, /if \(entry\.persistent \|\| entry\.displayMode === "line"\) continue;/);
+  assert.match(moduleCss, /\.mmm-restann-expiry\s*\{[^}]*font-size:\s*0\.25em;/s);
+
+  await fs.promises.rm(tmpDir, { recursive: true, force: true });
 });
