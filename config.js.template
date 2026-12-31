@@ -10,6 +10,8 @@
 {
   module: "MMM-RESTAnnouncements",
   position: "top_left",
+  // Optional: overrides the default translated header ("Ankündigungen" / "Announcements"); set to "" to hide
+  header: "Announcements",
   config: {
     // Dedicated API port (separate from MagicMirror² :8080; keep restricted to your LAN)
     apiPort: 8791,

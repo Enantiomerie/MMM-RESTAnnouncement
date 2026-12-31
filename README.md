@@ -105,6 +105,7 @@ Add the following entry to the `modules` array in `~/MagicMirror/config/config.j
 {
   module: "MMM-RESTAnnouncements",
   position: "top_left",
+  header: "Announcements", // Optional: defaults to translated header; set "" to hide
   config: {
     apiPort: 8791,
     apiHost: "0.0.0.0",

@@ -288,11 +288,17 @@ test("enforces naming consistency across manifests, frontend, CSS, template, con
   assert.match(moduleJs, /Module\.register\("MMM-RESTAnnouncements"/);
   assert.match(moduleJs, /this\.file\("MMM-RESTAnnouncements\.css"\)/);
   assert.match(moduleJs, /return "MMM-RESTAnnouncements\.njk";/);
+  assert.match(moduleJs, /getHeader\(\)\s*\{/);
   assert.match(moduleJs, /apiTokens:\s*\[\]/);
   assert.match(moduleJs, /logLevel:\s*"info"/);
   assert.match(moduleJs, /delete safeConfig\.apiTokens;/);
   assert.equal(/\bapiToken\s*:/.test(moduleJs), false, "Singular apiToken option must not exist");
   assert.ok(!moduleJs.includes(legacyClassPrefix), "Legacy CSS class prefix must not remain in JS");
+
+  const deTranslations = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "translations/de.json"), "utf8"));
+  const enTranslations = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "translations/en.json"), "utf8"));
+  assert.ok(typeof deTranslations.HEADER === "string" && deTranslations.HEADER.length > 0);
+  assert.ok(typeof enTranslations.HEADER === "string" && enTranslations.HEADER.length > 0);
 
   const scopedSelectors = moduleCss.match(/\.MMM-RESTAnnouncements\b/g) || [];
   assert.ok(scopedSelectors.length >= 13, "Expected scoped .MMM-RESTAnnouncements CSS selectors");

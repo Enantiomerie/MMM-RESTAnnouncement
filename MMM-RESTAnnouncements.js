@@ -89,6 +89,16 @@ Module.register("MMM-RESTAnnouncements", {
     };
   },
 
+  getHeader() {
+    if (!this.config.showOverview) {
+      return "";
+    }
+    if (this.data && typeof this.data.header === "string") {
+      return this.data.header;
+    }
+    return this.translate("HEADER");
+  },
+
   getTemplate() {
     return "MMM-RESTAnnouncements.njk";
   },
